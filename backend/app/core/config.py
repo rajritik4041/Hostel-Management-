@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     VERSION: str = "1.0.0"
     API_V1_STR: str = "/api/v1"
     PORT_BACKEND: int = 8000
+    PORT: Optional[int] = None
     
     # MongoDB
     MONGODB_URI: str = "mongodb://localhost:27017/hostelos"

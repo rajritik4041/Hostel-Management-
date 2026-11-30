@@ -1,3 +1,15 @@
+import sys
+import os
+from pathlib import Path
+
+# Ensure project root and backend dir are in python search path
+CURRENT_DIR = Path(__file__).resolve().parent
+PROJECT_ROOT = CURRENT_DIR.parent
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+if str(CURRENT_DIR) not in sys.path:
+    sys.path.insert(0, str(CURRENT_DIR))
+
 import logging
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
@@ -96,4 +108,5 @@ app.include_router(notices_router, prefix=api_v1_prefix)
 app.include_router(dashboard_router, prefix=api_v1_prefix)
 
 if __name__ == "__main__":
-    uvicorn.run("backend.main:app", host="0.0.0.0", port=settings.PORT_BACKEND, reload=True)
+    listen_port = int(os.environ.get("PORT", settings.PORT or settings.PORT_BACKEND))
+    uvicorn.run("backend.main:app", host="0.0.0.0", port=listen_port, reload=True)
