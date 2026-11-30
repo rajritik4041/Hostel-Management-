@@ -6,7 +6,7 @@ dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 
 const config = {
-  port: process.env.PORT_AUTH || 5001,
+  port: parseInt(process.env.PORT || process.env.PORT_AUTH || '5001', 10),
   mongodbUri: process.env.MONGODB_URI || 'mongodb://localhost:27017/hostelos',
   jwtSecret: process.env.JWT_SECRET_KEY || 'hostelos-super-secret-jwt-signing-key-min-32-chars-long-2026',
   jwtRefreshSecret: process.env.JWT_REFRESH_SECRET || 'hostelos-super-secret-refresh-token-signing-key-32-chars-2026',
