@@ -1,0 +1,30 @@
+const express = require('express');
+const router = express.Router();
+const otpController = require('../controllers/otpController');
+const authController = require('../controllers/authController');
+const oauthController = require('../controllers/oauthController');
+const { authLimiter, otpRequestLimiter } = require('../middleware/rateLimiter');
+const { requireAuth } = require('../middleware/authMiddleware');
+
+// OTP Endpoints
+router.post('/send-email-otp', otpRequestLimiter, otpController.sendEmailOtp);
+router.post('/verify-email-otp', authLimiter, otpController.verifyEmailOtp);
+router.post('/send-mobile-otp', otpRequestLimiter, otpController.sendMobileOtp);
+router.post('/verify-mobile-otp', authLimiter, otpController.verifyMobileOtp);
+
+// Password recovery
+router.post('/forgot-password', otpRequestLimiter, otpController.forgotPassword);
+router.post('/reset-password', authLimiter, otpController.resetPassword);
+
+// Registration & Login
+router.post('/register', authLimiter, authController.register);
+router.post('/login', authLimiter, authController.login);
+router.post('/refresh', authController.refreshToken);
+router.post('/logout', authController.logout);
+router.get('/me', requireAuth, authController.getMe);
+
+// OAuth Endpoints
+router.post('/google', authLimiter, oauthController.handleGoogleAuth);
+router.post('/github', authLimiter, oauthController.handleGithubAuth);
+
+module.exports = router;
