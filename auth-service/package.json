@@ -4,7 +4,7 @@
   "description": "HostelOS Node.js Authentication & OTP Microservice",
   "main": "server.js",
   "scripts": {
-    "build": "echo 'Auth-service build ready'",
+    "build": "npm install",
     "start": "node server.js",
     "dev": "node --watch server.js",
     "test": "node --test"
