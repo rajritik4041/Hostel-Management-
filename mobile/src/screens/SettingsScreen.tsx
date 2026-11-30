@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Alert, Platform } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Alert, TouchableOpacity } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types';
 import { useAuth } from '../contexts/AuthContext';
-import { config } from '../config/constants';
+import { config, PRODUCTION_AUTH_URL, PRODUCTION_API_URL } from '../config/constants';
 import { authApi, mainApi } from '../services/api';
 import { Header } from '../components/Header';
 import { Card } from '../components/Card';
@@ -17,16 +17,26 @@ export const SettingsScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { logout } = useAuth();
 
-  const [hostIp, setHostIp] = useState(Platform.OS === 'android' ? '10.0.2.2' : 'localhost');
+  const [authUrlInput, setAuthUrlInput] = useState(config.authBaseUrl);
+  const [apiUrlInput, setApiUrlInput] = useState(config.apiBaseUrl);
   const [testing, setTesting] = useState(false);
   const [authHealth, setAuthHealth] = useState<string | null>(null);
   const [backendHealth, setBackendHealth] = useState<string | null>(null);
 
-  const handleUpdateHost = () => {
-    config.updateHost(hostIp.trim());
+  const handleUpdateEndpoints = () => {
+    config.updateEndpoints(authUrlInput, apiUrlInput);
     authApi.defaults.baseURL = config.authBaseUrl;
     mainApi.defaults.baseURL = config.apiBaseUrl;
-    Alert.alert('Server Endpoint Updated', `Auth: ${config.authBaseUrl}\nBackend: ${config.apiBaseUrl}`);
+    Alert.alert('Endpoints Saved', `Auth: ${config.authBaseUrl}\nBackend: ${config.apiBaseUrl}`);
+  };
+
+  const handleResetToProduction = () => {
+    config.resetToProduction();
+    setAuthUrlInput(PRODUCTION_AUTH_URL);
+    setApiUrlInput(PRODUCTION_API_URL);
+    authApi.defaults.baseURL = PRODUCTION_AUTH_URL;
+    mainApi.defaults.baseURL = PRODUCTION_API_URL;
+    Alert.alert('Reset Complete', 'Switched back to official Render cloud backends.');
   };
 
   const handleTestConnection = async () => {
@@ -34,20 +44,22 @@ export const SettingsScreen: React.FC = () => {
     setAuthHealth(null);
     setBackendHealth(null);
 
-    // Test Auth service
+    // Test Auth service health (strip /auth if present to get origin health)
     try {
-      const authRes = await authApi.get('/health', { baseURL: `http://${hostIp}:5001` });
+      const authOrigin = config.authBaseUrl.replace(/\/auth$/, '');
+      const authRes = await authApi.get('/health', { baseURL: authOrigin, timeout: 12000 });
       setAuthHealth(authRes.data?.status || 'Online');
     } catch (e: any) {
-      setAuthHealth('Offline / Unreachable');
+      setAuthHealth('Offline / Error');
     }
 
-    // Test FastAPI backend
+    // Test FastAPI backend health
     try {
-      const beRes = await mainApi.get('/health', { baseURL: `http://${hostIp}:8000` });
+      const apiOrigin = config.apiBaseUrl.replace(/\/api\/v1$/, '');
+      const beRes = await mainApi.get('/health', { baseURL: apiOrigin, timeout: 12000 });
       setBackendHealth(beRes.data?.status || 'Online');
     } catch (e: any) {
-      setBackendHealth('Offline / Unreachable');
+      setBackendHealth('Offline / Error');
     }
 
     setTesting(false);
@@ -72,81 +84,109 @@ export const SettingsScreen: React.FC = () => {
       <Header title="Settings & Network" onBack={() => navigation.goBack()} />
 
       <ScrollView contentContainerStyle={styles.content}>
-        {/* Network & Server Configuration */}
-        <Card>
-          <Text style={styles.sectionTitle}>Backend Connectivity</Text>
+        {/* Active Cloud Endpoints */}
+        <Card style={styles.activeCard}>
+          <View style={styles.cardHeader}>
+            <Text style={styles.sectionTitle}>Cloud Deployment Mode</Text>
+            <Badge label="Render Production" variant="success" />
+          </View>
           <Text style={styles.desc}>
-            Configure host address. For Android Emulator use 10.0.2.2. For physical test devices, enter your computer's Wi-Fi IP address.
+            HostelOS mobile is configured to communicate directly with your live Render cloud microservices.
           </Text>
 
-          <Input
-            label="Host IP / Domain"
-            placeholder="10.0.2.2 or 192.168.1.100"
-            value={hostIp}
-            onChangeText={setHostIp}
-          />
+          <View style={styles.urlDisplayBox}>
+            <Text style={styles.urlLabel}>Node.js Auth API:</Text>
+            <Text style={styles.urlValue} numberOfLines={1}>{config.authBaseUrl}</Text>
 
-          <View style={styles.btnRow}>
-            <Button
-              title="Apply Host IP"
-              variant="outline"
-              onPress={handleUpdateHost}
-              style={{ flex: 1, marginRight: 6 }}
-            />
-            <Button
-              title="Ping Services"
-              onPress={handleTestConnection}
-              loading={testing}
-              style={{ flex: 1, marginLeft: 6 }}
-            />
+            <View style={{ height: 6 }} />
+
+            <Text style={styles.urlLabel}>FastAPI Main Backend:</Text>
+            <Text style={styles.urlValue} numberOfLines={1}>{config.apiBaseUrl}</Text>
           </View>
+
+          <Button
+            title="Ping Cloud Services"
+            onPress={handleTestConnection}
+            loading={testing}
+            style={{ marginTop: 10 }}
+          />
 
           {/* Diagnostics output */}
           <View style={styles.diagBox}>
             <View style={styles.diagRow}>
-              <Text style={styles.diagLabel}>Node.js Auth (Port 5001):</Text>
+              <Text style={styles.diagLabel}>Auth Microservice:</Text>
               <Badge
-                label={authHealth || 'Not Checked'}
-                variant={authHealth === 'healthy' ? 'success' : authHealth ? 'danger' : 'neutral'}
+                label={authHealth || 'Untested'}
+                variant={authHealth === 'healthy' || authHealth === 'Online' ? 'success' : authHealth ? 'danger' : 'neutral'}
               />
             </View>
             <View style={styles.diagRow}>
-              <Text style={styles.diagLabel}>FastAPI Backend (Port 8000):</Text>
+              <Text style={styles.diagLabel}>FastAPI Backend:</Text>
               <Badge
-                label={backendHealth || 'Not Checked'}
-                variant={backendHealth === 'healthy' ? 'success' : backendHealth ? 'danger' : 'neutral'}
+                label={backendHealth || 'Untested'}
+                variant={backendHealth === 'healthy' || backendHealth === 'Online' ? 'success' : backendHealth ? 'danger' : 'neutral'}
               />
             </View>
           </View>
         </Card>
 
-        {/* Security & System Info */}
-        <Card>
-          <Text style={styles.sectionTitle}>HostelOS Platform Info</Text>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Application Version:</Text>
-            <Text style={styles.infoVal}>1.0.0 (Production Architecture)</Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Geofence Engine:</Text>
-            <Text style={styles.infoVal}>Ray-Casting Point-in-Polygon</Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Dynamic QR Life:</Text>
-            <Text style={styles.infoVal}>45 Seconds Cryptographic Token</Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Payment Integration:</Text>
-            <Text style={styles.infoVal}>Razorpay Test Mode</Text>
+        {/* Custom Server Configuration Card */}
+        <Card style={{ marginTop: 14 }}>
+          <Text style={styles.sectionTitle}>Custom Server URLs</Text>
+          <Text style={styles.desc}>
+            You can override server URLs for local development or custom cloud deployments.
+          </Text>
+
+          <Input
+            label="Auth Service Endpoint"
+            placeholder="https://.../auth"
+            value={authUrlInput}
+            onChangeText={setAuthUrlInput}
+          />
+
+          <Input
+            label="FastAPI Backend Endpoint"
+            placeholder="https://.../api/v1"
+            value={apiUrlInput}
+            onChangeText={setApiUrlInput}
+          />
+
+          <View style={styles.btnRow}>
+            <Button
+              title="Save Custom"
+              variant="outline"
+              onPress={handleUpdateEndpoints}
+              style={{ flex: 1, marginRight: 6 }}
+            />
+            <Button
+              title="Reset to Render"
+              variant="secondary"
+              onPress={handleResetToProduction}
+              style={{ flex: 1, marginLeft: 6 }}
+            />
           </View>
         </Card>
 
-        <View style={styles.logoutArea}>
-          <Button
-            title="Log Out of HostelOS"
-            variant="danger"
-            onPress={handleLogout}
-          />
+        {/* App Info Card */}
+        <Card style={{ marginTop: 14 }}>
+          <Text style={styles.sectionTitle}>About HostelOS</Text>
+          <View style={styles.infoRow}>
+            <Text style={styles.infoKey}>App Version</Text>
+            <Text style={styles.infoVal}>1.0.0 (Production Release)</Text>
+          </View>
+          <View style={styles.infoRow}>
+            <Text style={styles.infoKey}>Attendance Engine</Text>
+            <Text style={styles.infoVal}>Face Verification + 4-Point GPS</Text>
+          </View>
+          <View style={styles.infoRow}>
+            <Text style={styles.infoKey}>Build Profile</Text>
+            <Text style={styles.infoVal}>Release / Standalone APK</Text>
+          </View>
+        </Card>
+
+        {/* Sign Out Button */}
+        <View style={styles.logoutContainer}>
+          <Button title="Sign Out of HostelOS" variant="danger" onPress={handleLogout} />
         </View>
       </ScrollView>
     </View>
@@ -159,61 +199,87 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   content: {
-    paddingBottom: 28,
-    paddingTop: 10,
+    paddingBottom: 32,
+    paddingTop: 8,
+  },
+  activeCard: {
+    borderLeftWidth: 4,
+    borderLeftColor: colors.success,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
   },
   sectionTitle: {
     fontSize: 16,
     fontWeight: '700',
     color: colors.textPrimary,
-    marginBottom: 6,
   },
   desc: {
-    fontSize: 13,
+    fontSize: 12,
     color: colors.textSecondary,
-    lineHeight: 18,
+    lineHeight: 16,
     marginBottom: 10,
+  },
+  urlDisplayBox: {
+    backgroundColor: colors.surfaceSubtle,
+    padding: 10,
+    borderRadius: 8,
+    marginBottom: 4,
+  },
+  urlLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.textMuted,
+    textTransform: 'uppercase',
+  },
+  urlValue: {
+    fontSize: 12,
+    fontFamily: 'Courier',
+    fontWeight: '600',
+    color: colors.primary,
   },
   btnRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 4,
+    marginTop: 6,
   },
   diagBox: {
+    marginTop: 12,
     backgroundColor: colors.surfaceSubtle,
-    padding: 12,
-    borderRadius: 10,
-    marginTop: 14,
+    borderRadius: 8,
+    padding: 10,
   },
   diagRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginVertical: 4,
+    paddingVertical: 4,
   },
   diagLabel: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    fontWeight: '600',
-  },
-  infoRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  infoLabel: {
-    fontSize: 12,
-    color: colors.textMuted,
-  },
-  infoVal: {
     fontSize: 12,
     fontWeight: '600',
     color: colors.textPrimary,
   },
-  logoutArea: {
+  infoRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  infoKey: {
+    fontSize: 13,
+    color: colors.textSecondary,
+  },
+  infoVal: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.textPrimary,
+  },
+  logoutContainer: {
     paddingHorizontal: 16,
-    marginTop: 16,
+    marginTop: 20,
   },
 });
