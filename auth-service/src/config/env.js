@@ -13,15 +13,13 @@ const config = {
   jwtAccessExpiryMinutes: parseInt(process.env.JWT_ACCESS_TOKEN_EXPIRE_MINUTES || '60', 10),
   jwtRefreshExpiryDays: parseInt(process.env.JWT_REFRESH_TOKEN_EXPIRE_DAYS || '7', 10),
 
-  // Nodemailer SMTP
-  smtp: {
-    host: process.env.SMTP_HOST || '',
-    port: parseInt(process.env.SMTP_PORT || '587', 10),
-    user: process.env.SMTP_USER || '',
-    pass: process.env.SMTP_PASSWORD || '',
-    from: process.env.SMTP_FROM_EMAIL || 'HostelOS <no-reply@college.edu>',
+  // Resend HTTPS Email API
+  email: {
+    provider: 'resend',
+    resendApiKey: process.env.RESEND_API_KEY || '',
+    from: process.env.EMAIL_FROM || 'HostelOS <onboarding@resend.dev>',
     isConfigured() {
-      return Boolean(this.host && this.user && this.pass);
+      return Boolean(this.resendApiKey);
     }
   },
 

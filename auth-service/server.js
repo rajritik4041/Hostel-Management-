@@ -31,7 +31,8 @@ app.get('/health', (req, res) => {
     service: 'HostelOS Auth & OTP Service',
     timestamp: new Date().toISOString(),
     database: dbStatus,
-    smtp_configured: config.smtp.isConfigured(),
+    email_provider: config.email.provider,
+    email_configured: config.email.isConfigured(),
     google_oauth_configured: config.oauth.google.isConfigured(),
     github_oauth_configured: config.oauth.github.isConfigured()
   });

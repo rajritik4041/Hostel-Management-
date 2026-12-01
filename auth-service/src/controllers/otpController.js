@@ -4,7 +4,7 @@ const OtpVerification = require('../models/OtpVerification');
 const ApprovedUser = require('../models/ApprovedUser');
 const User = require('../models/User');
 const config = require('../config/env');
-const { sendOtpEmail } = require('../services/emailService');
+const { sendOtpEmail, sendPasswordResetConfirmationEmail } = require('../services/emailService');
 const { sendMobileOtp } = require('../services/smsService');
 const { revokeAllUserSessions } = require('../services/tokenService');
 
@@ -117,15 +117,29 @@ exports.sendEmailOtp = async (req, res) => {
     let emailResult;
     try {
       emailResult = await sendOtpEmail(cleanEmail, rawOtp, purposeText);
-    } catch (smtpErr) {
-      console.error('[sendEmailOtp] SMTP Error:', smtpErr);
-      const isTimeout = /timeout|ETIMEDOUT|ECONNREFUSED|ESOCKET/i.test(smtpErr.message || smtpErr.code || '');
+    } catch (emailErr) {
+      // Remove unsent OTP so user is not blocked by cooldown on failed delivery
+      await OtpVerification.deleteOne({ identifier: cleanEmail, type: 'email', otp_hash: otpHash }).catch(() => {});
+      console.error('[sendEmailOtp] Resend delivery failed:', emailErr.code || 'EMAIL_ERROR', emailErr.message);
+
+      if (emailErr.code === 'EMAIL_NOT_CONFIGURED') {
+        return res.status(503).json({
+          success: false,
+          code: 'EMAIL_NOT_CONFIGURED',
+          message: 'Email service is not configured on the server. Set RESEND_API_KEY and EMAIL_FROM.'
+        });
+      }
+      if (emailErr.code === 'EMAIL_TIMEOUT') {
+        return res.status(504).json({
+          success: false,
+          code: 'EMAIL_TIMEOUT',
+          message: 'Email delivery timed out. Please try again.'
+        });
+      }
       return res.status(502).json({
         success: false,
-        code: 'SMTP_DELIVERY_FAILED',
-        message: isTimeout
-          ? 'SMTP port 587/465 timed out (Render Free Plan blocks outbound SMTP). Add BREVO_API_KEY or RESEND_API_KEY (HTTPS) on Render.'
-          : `Email delivery failed (${smtpErr.code || 'SMTP_ERROR'}): ${smtpErr.message}`
+        code: 'EMAIL_DELIVERY_FAILED',
+        message: 'Unable to deliver verification email right now. Please verify sender domain or try again later.'
       });
     }
 
@@ -359,6 +373,9 @@ exports.resetPassword = async (req, res) => {
 
     // Revoke all existing refresh sessions for security
     await revokeAllUserSessions(user._id);
+
+    // Send password reset confirmation email (non-blocking)
+    sendPasswordResetConfirmationEmail(cleanEmail, user.full_name).catch(() => {});
 
     return res.status(200).json({
       success: true,

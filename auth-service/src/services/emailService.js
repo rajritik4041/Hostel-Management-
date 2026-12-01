@@ -1,153 +1,108 @@
-const nodemailer = require('nodemailer');
+const { Resend } = require('resend');
 const config = require('../config/env');
-const { getOtpEmailTemplate, getWelcomeEmailTemplate } = require('../utils/templates');
+const {
+  getOtpEmailTemplate,
+  getWelcomeEmailTemplate,
+  getPasswordResetConfirmationTemplate
+} = require('../utils/templates');
 
-let transporter = null;
+let resendClient = null;
 
-function getTransporter() {
-  if (transporter) return transporter;
-
-  if (config.smtp.isConfigured()) {
-    transporter = nodemailer.createTransport({
-      host: config.smtp.host,
-      port: config.smtp.port,
-      secure: config.smtp.port === 465,
-      connectionTimeout: 6000,
-      greetingTimeout: 6000,
-      socketTimeout: 8000,
-      auth: {
-        user: config.smtp.user,
-        pass: config.smtp.pass
-      }
-    });
+function getResendClient() {
+  if (!config.email.isConfigured()) {
+    return null;
   }
-  return transporter;
+  if (!resendClient) {
+    resendClient = new Resend(config.email.resendApiKey);
+  }
+  return resendClient;
 }
 
-async function sendViaHttpsProvider(toEmail, subject, html) {
-  // 1. Brevo (Sendinblue) HTTPS API - works on Render Free Plan with Gmail sender
-  const brevoKey = process.env.BREVO_API_KEY;
-  if (brevoKey) {
-    const senderEmail = (config.smtp.user || 'no-reply@hostelos.app').trim();
-    const resp = await fetch('https://api.brevo.com/v3/smtp/email', {
-      method: 'POST',
-      headers: {
-        'api-key': brevoKey,
-        'Content-Type': 'application/json',
-        'Accept': 'application/json'
-      },
-      body: JSON.stringify({
-        sender: { name: 'HostelOS Administration', email: senderEmail },
-        to: [{ email: toEmail }],
-        subject,
-        htmlContent: html
-      })
-    });
-    if (!resp.ok) {
-      const txt = await resp.text();
-      throw new Error(`Brevo API ${resp.status}: ${txt}`);
-    }
-    const data = await resp.json();
-    return { success: true, mode: 'brevo_https', messageId: data.messageId };
+/**
+ * Reusable email sender backed by Resend HTTPS API (port 443, Render-compatible).
+ */
+async function sendEmail({ to, subject, html, text }) {
+  const client = getResendClient();
+  if (!client) {
+    const err = new Error('Email service is not configured (missing RESEND_API_KEY).');
+    err.code = 'EMAIL_NOT_CONFIGURED';
+    throw err;
   }
 
-  // 2. Resend HTTPS API - works on Render Free Plan
-  const resendKey = process.env.RESEND_API_KEY;
-  if (resendKey) {
-    const resp = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${resendKey}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        from: process.env.RESEND_FROM || 'HostelOS <onboarding@resend.dev>',
-        to: [toEmail],
-        subject,
-        html
-      })
-    });
-    if (!resp.ok) {
-      const txt = await resp.text();
-      throw new Error(`Resend API ${resp.status}: ${txt}`);
-    }
-    const data = await resp.json();
-    return { success: true, mode: 'resend_https', messageId: data.id };
-  }
+  const payload = {
+    from: config.email.from,
+    to: Array.isArray(to) ? to : [to],
+    subject,
+    html,
+    ...(text ? { text } : {})
+  };
 
-  // 3. Custom HTTPS Email Webhook (e.g., Google Apps Script)
-  const webhookUrl = process.env.EMAIL_WEBHOOK_URL;
-  if (webhookUrl) {
-    const resp = await fetch(webhookUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ to: toEmail, subject, html })
-    });
-    if (!resp.ok) {
-      const txt = await resp.text();
-      throw new Error(`Email Webhook ${resp.status}: ${txt}`);
-    }
-    return { success: true, mode: 'https_webhook' };
-  }
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 12000);
 
-  return null;
+  try {
+    const { data, error } = await client.emails.send(payload);
+    if (error) {
+      const err = new Error(error.message || 'Resend API rejected the email request.');
+      err.code = error.name || 'RESEND_API_ERROR';
+      err.statusCode = error.statusCode || 502;
+      throw err;
+    }
+    return {
+      success: true,
+      mode: 'resend',
+      messageId: data?.id || null
+    };
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      const timeoutErr = new Error('Email delivery request timed out.');
+      timeoutErr.code = 'EMAIL_TIMEOUT';
+      throw timeoutErr;
+    }
+    throw err;
+  } finally {
+    clearTimeout(timeoutId);
+  }
 }
 
 async function sendOtpEmail(toEmail, otp, purpose = 'Account Verification') {
-  const subject = `HostelOS - ${otp} is your verification code`;
-  const html = getOtpEmailTemplate(otp, purpose, Math.round(config.otp.expirySeconds / 60));
+  const expiryMinutes = Math.round(config.otp.expirySeconds / 60);
+  const subject = `HostelOS - ${otp} is your ${purpose} code`;
+  const html = getOtpEmailTemplate(otp, purpose, expiryMinutes);
+  const text = `HostelOS ${purpose}\n\nYour verification code is: ${otp}\nThis code expires in ${expiryMinutes} minutes.\n\nIf you did not request this code, please ignore this email.`;
 
-  // Prefer HTTPS email providers first (never blocked by Render Free Plan)
-  const httpsRes = await sendViaHttpsProvider(toEmail, subject, html);
-  if (httpsRes) return httpsRes;
-
-  const mailTransporter = getTransporter();
-
-  if (!mailTransporter) {
-    console.warn(`\n======================================================`);
-    console.warn(`[EmailService] SMTP_HOST or SMTP_USER not configured in .env`);
-    console.warn(`[EmailService] OTP FOR TESTING: ${otp} (sent to ${toEmail})`);
-    console.warn(`======================================================\n`);
-    return {
-      success: true,
-      mode: 'mock',
-      message: 'SMTP not configured: OTP logged to server terminal for testing.'
-    };
-  }
-
-  const mailOptions = {
-    from: config.smtp.from,
-    to: toEmail,
-    subject,
-    html
-  };
-
-  const info = await mailTransporter.sendMail(mailOptions);
-  return {
-    success: true,
-    mode: 'smtp',
-    messageId: info.messageId
-  };
+  return sendEmail({ to: toEmail, subject, html, text });
 }
 
 async function sendWelcomeEmail(toEmail, fullName, role, hostelName) {
-  const mailTransporter = getTransporter();
-  if (!mailTransporter) return { success: true, mode: 'mock' };
+  const subject = `Welcome to HostelOS, ${fullName}!`;
+  const html = getWelcomeEmailTemplate(fullName, role, hostelName);
+  const text = `Welcome to HostelOS, ${fullName}! Your ${role} account has been activated.${hostelName ? ` Assigned Hostel: ${hostelName}.` : ''}`;
 
   try {
-    await mailTransporter.sendMail({
-      from: config.smtp.from,
-      to: toEmail,
-      subject: `Welcome to HostelOS, ${fullName}!`,
-      html: getWelcomeEmailTemplate(fullName, role, hostelName)
-    });
+    return await sendEmail({ to: toEmail, subject, html, text });
   } catch (err) {
-    console.error('[EmailService] Welcome email error:', err.message);
+    console.error('[EmailService] Welcome email error:', err.code || err.message);
+    return { success: false, error: err.message };
+  }
+}
+
+async function sendPasswordResetConfirmationEmail(toEmail, fullName) {
+  const subject = 'HostelOS - Your password has been reset';
+  const html = getPasswordResetConfirmationTemplate(fullName);
+  const text = `Hello ${fullName || 'User'},\n\nYour HostelOS account password was successfully reset. If you did not perform this action, contact your hostel administrator immediately.`;
+
+  try {
+    return await sendEmail({ to: toEmail, subject, html, text });
+  } catch (err) {
+    console.error('[EmailService] Password reset confirmation email error:', err.code || err.message);
+    return { success: false, error: err.message };
   }
 }
 
 module.exports = {
+  sendEmail,
   sendOtpEmail,
   sendWelcomeEmail,
-  getTransporter
+  sendPasswordResetConfirmationEmail
 };

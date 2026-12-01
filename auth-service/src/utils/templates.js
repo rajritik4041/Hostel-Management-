@@ -83,7 +83,44 @@ function getWelcomeEmailTemplate(fullName, role, hostelName = null) {
   `;
 }
 
+function getPasswordResetConfirmationTemplate(fullName = 'Resident') {
+  return `
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Password Reset Successful</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background-color: #f1f5f9; padding: 24px; color: #1e293b; }
+    .container { max-width: 520px; margin: 0 auto; background: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05); }
+    .header { background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%); padding: 32px 24px; text-align: center; color: #ffffff; }
+    .content { padding: 36px 32px; }
+    .footer { background: #f8fafc; padding: 20px 24px; text-align: center; font-size: 12px; color: #94a3b8; border-top: 1px solid #e2e8f0; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1 style="margin:0; font-size: 26px;">HostelOS</h1>
+      <div style="font-size: 13px; color: #94a3b8; margin-top: 4px;">Security Notification</div>
+    </div>
+    <div class="content">
+      <h2 style="margin: 0 0 16px; color: #0f172a;">Password Updated, ${fullName}</h2>
+      <p style="color: #64748b; line-height: 1.6;">Your HostelOS account password has been successfully changed, and all previous active sessions have been signed out for your security.</p>
+      <p style="color: #64748b; line-height: 1.6; margin-bottom: 0;">If you did not make this change, please contact your hostel administration immediately.</p>
+    </div>
+    <div class="footer">
+      &copy; ${new Date().getFullYear()} HostelOS Platform. All rights reserved.
+    </div>
+  </div>
+</body>
+</html>
+  `;
+}
+
 module.exports = {
   getOtpEmailTemplate,
-  getWelcomeEmailTemplate
+  getWelcomeEmailTemplate,
+  getPasswordResetConfirmationTemplate
 };
