@@ -1,8 +1,12 @@
 import hmac
 import hashlib
+import logging
+import re
 import uuid
 from typing import Dict, Any, Optional
 from backend.app.core.config import settings
+
+logger = logging.getLogger("hostelos.razorpay")
 
 def is_razorpay_configured() -> bool:
     return bool(
@@ -58,20 +62,45 @@ def create_razorpay_order(amount_in_inr: float, receipt_id: str, notes: Optional
 
 def verify_payment_signature(razorpay_order_id: str, razorpay_payment_id: str, razorpay_signature: str) -> bool:
     """
-    Verify payment signature using HMAC-SHA256
+    Verify payment signature using HMAC-SHA256 on `<order_id>|<payment_id>` with RAZORPAY_KEY_SECRET.
     """
-    if razorpay_order_id.startswith("order_mock_"):
-        # Accept valid test signatures for mock orders
+    order_id = (razorpay_order_id or "").strip()
+    payment_id = (razorpay_payment_id or "").strip()
+    signature = (razorpay_signature or "").strip()
+
+    if not order_id or not payment_id or not signature:
+        logger.warning("[Razorpay] Missing required verification fields (order_id/payment_id/signature).")
+        return False
+
+    if order_id.startswith("order_mock_") and not is_razorpay_configured():
+        logger.info("[Razorpay] Verified offline mock order %s", order_id)
         return True
 
-    payload = f"{razorpay_order_id}|{razorpay_payment_id}"
+    if not settings.RAZORPAY_KEY_SECRET:
+        logger.error("[Razorpay] RAZORPAY_KEY_SECRET is not configured on backend.")
+        return False
+
+    # Razorpay HMAC-SHA256 signature is a 64-character lowercase hex string
+    if not re.fullmatch(r"[0-9a-fA-F]{64}", signature):
+        logger.warning(
+            "[Razorpay] Invalid signature format for order=%s payment=%s (len=%d)",
+            order_id, payment_id, len(signature)
+        )
+        return False
+
+    payload = f"{order_id}|{payment_id}"
     expected_signature = hmac.new(
-        settings.RAZORPAY_KEY_SECRET.encode('utf-8'),
-        payload.encode('utf-8'),
-        hashlib.sha256
+        settings.RAZORPAY_KEY_SECRET.encode("utf-8"),
+        payload.encode("utf-8"),
+        hashlib.sha256,
     ).hexdigest()
 
-    return hmac.compare_digest(expected_signature, razorpay_signature)
+    is_valid = hmac.compare_digest(expected_signature.lower(), signature.lower())
+    logger.info(
+        "[Razorpay] Signature verification for order=%s payment=%s -> %s",
+        order_id, payment_id, "VALID" if is_valid else "INVALID"
+    )
+    return is_valid
 
 def verify_webhook_signature(body: bytes, signature_header: str) -> bool:
     """

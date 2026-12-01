@@ -1,8 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, Alert, ActivityIndicator } from 'react-native';
+import {
+  View, Text, StyleSheet, ScrollView, Alert, ActivityIndicator, Modal, TouchableOpacity
+} from 'react-native';
 import { useRoute, useNavigation, RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { WebView } from 'react-native-webview';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RootStackParamList } from '../types';
+import { useAuth } from '../contexts/AuthContext';
 import { mainApi } from '../services/api';
 import { Header } from '../components/Header';
 import { Card } from '../components/Card';
@@ -15,11 +20,14 @@ type CheckoutRouteProp = RouteProp<RootStackParamList, 'RazorpayCheckout'>;
 export const RazorpayCheckoutScreen: React.FC = () => {
   const route = useRoute<CheckoutRouteProp>();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const { user } = useAuth();
+  const insets = useSafeAreaInsets();
   const { fineId, amount, title } = route.params;
 
   const [order, setOrder] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [paying, setPaying] = useState(false);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [receiptNumber, setReceiptNumber] = useState<string | null>(null);
 
   useEffect(() => {
@@ -38,26 +46,24 @@ export const RazorpayCheckoutScreen: React.FC = () => {
     }
   };
 
-  const handleSimulatePayment = async () => {
-    if (!order) return;
+  const verifyPaymentOnBackend = async (
+    razorpayOrderId: string,
+    razorpayPaymentId: string,
+    razorpaySignature: string
+  ) => {
     setPaying(true);
-
     try {
-      const simulatedPaymentId = `pay_rzp_${Date.now()}`;
-      const simulatedSignature = 'mock_valid_signature';
-
-      // Send to backend for signature verification and atomic database update
       const res = await mainApi.post('/payments/verify', {
         fine_id: fineId,
-        razorpay_order_id: order.order_id,
-        razorpay_payment_id: simulatedPaymentId,
-        razorpay_signature: simulatedSignature,
+        razorpay_order_id: razorpayOrderId,
+        razorpay_payment_id: razorpayPaymentId,
+        razorpay_signature: razorpaySignature,
       });
 
       setReceiptNumber(res.data.receipt_number);
       Alert.alert(
         'Payment Successful!',
-        `Fine marked as Paid.\nReceipt: ${res.data.receipt_number}\nAmount: ₹${amount}`,
+        `Fine marked as PAID.\nReceipt: ${res.data.receipt_number}\nAmount: ₹${res.data.amount ?? amount}`,
         [
           {
             text: 'View Fines',
@@ -66,9 +72,104 @@ export const RazorpayCheckoutScreen: React.FC = () => {
         ]
       );
     } catch (e: any) {
-      Alert.alert('Payment Verification Failed', e.response?.data?.detail || 'Signature mismatch');
+      Alert.alert(
+        'Payment Verification Failed',
+        e.response?.data?.detail || 'Invalid payment signature. Payment could not be verified.'
+      );
     } finally {
       setPaying(false);
+    }
+  };
+
+  const handlePayNow = async () => {
+    if (!order) return;
+    if (order.is_mock) {
+      const mockPaymentId = `pay_mock_${Date.now()}`;
+      await verifyPaymentOnBackend(order.order_id, mockPaymentId, 'mock_valid_signature');
+      return;
+    }
+    setCheckoutOpen(true);
+  };
+
+  const buildRazorpayHtml = () => {
+    if (!order) return '';
+    const safeName = JSON.stringify(user?.full_name || 'Hostel Student');
+    const safeEmail = JSON.stringify(user?.email || '');
+    const safePhone = JSON.stringify(user?.phone_number || '');
+    const safeTitle = JSON.stringify(title || 'Hostel Fine Payment');
+
+    return `
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+          <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+          <style>
+            body { font-family: sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; background: #0F172A; color: #fff; }
+          </style>
+        </head>
+        <body>
+          <div>Opening Razorpay Secure Checkout...</div>
+          <script>
+            var options = {
+              key: ${JSON.stringify(order.key_id)},
+              amount: ${Number(order.amount)},
+              currency: ${JSON.stringify(order.currency || 'INR')},
+              name: "HostelOS",
+              description: ${safeTitle},
+              order_id: ${JSON.stringify(order.order_id)},
+              prefill: {
+                name: ${safeName},
+                email: ${safeEmail},
+                contact: ${safePhone}
+              },
+              theme: { color: "#6D28D9" },
+              handler: function (response) {
+                window.ReactNativeWebView.postMessage(JSON.stringify({
+                  event: "payment_success",
+                  razorpay_order_id: response.razorpay_order_id,
+                  razorpay_payment_id: response.razorpay_payment_id,
+                  razorpay_signature: response.razorpay_signature
+                }));
+              },
+              modal: {
+                ondismiss: function () {
+                  window.ReactNativeWebView.postMessage(JSON.stringify({ event: "payment_dismissed" }));
+                }
+              }
+            };
+            var rzp = new Razorpay(options);
+            rzp.on("payment.failed", function (resp) {
+              window.ReactNativeWebView.postMessage(JSON.stringify({
+                event: "payment_failed",
+                error: (resp && resp.error && resp.error.description) || "Payment failed"
+              }));
+            });
+            rzp.open();
+          </script>
+        </body>
+      </html>
+    `;
+  };
+
+  const handleWebViewMessage = async (event: any) => {
+    try {
+      const data = JSON.parse(event.nativeEvent.data);
+      if (data.event === 'payment_success') {
+        setCheckoutOpen(false);
+        await verifyPaymentOnBackend(
+          data.razorpay_order_id,
+          data.razorpay_payment_id,
+          data.razorpay_signature
+        );
+      } else if (data.event === 'payment_failed') {
+        setCheckoutOpen(false);
+        Alert.alert('Payment Failed', data.error || 'Razorpay payment failed.');
+      } else if (data.event === 'payment_dismissed') {
+        setCheckoutOpen(false);
+      }
+    } catch (e) {
+      setCheckoutOpen(false);
     }
   };
 
@@ -85,12 +186,11 @@ export const RazorpayCheckoutScreen: React.FC = () => {
     <View style={styles.container}>
       <Header title="Razorpay Checkout" onBack={() => navigation.goBack()} />
 
-      <ScrollView contentContainerStyle={styles.content}>
-        {/* Order Details Card */}
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 20) + 28 }]}>
         <Card style={styles.card}>
           <View style={styles.badgeRow}>
-            <Text style={styles.badgeLabel}>TEST MODE GATEWAY</Text>
-            <Badge label="Razorpay Test" variant="info" />
+            <Text style={styles.badgeLabel}>{order?.is_mock ? 'OFFLINE TEST MODE' : 'RAZORPAY CHECKOUT'}</Text>
+            <Badge label={order?.is_mock ? 'Offline Mock' : 'Razorpay Live/Test'} variant="info" />
           </View>
 
           <Text style={styles.fineTitle}>{title}</Text>
@@ -129,115 +229,62 @@ export const RazorpayCheckoutScreen: React.FC = () => {
 
         <View style={styles.actionArea}>
           <Button
-            title={`Complete Test Payment (₹${amount})`}
-            onPress={handleSimulatePayment}
+            title={order?.is_mock ? `Complete Offline Test Payment (₹${amount})` : `Pay ₹${amount} with Razorpay`}
+            onPress={handlePayNow}
             loading={paying}
           />
           <Text style={styles.disclaimer}>
-            🛡️ Secure End-to-End Encryption. Signatures are verified by the FastAPI backend using HMAC-SHA256 before marking fine records as paid.
+            🛡️ Secure End-to-End Encryption. Signatures are verified by the FastAPI backend using HMAC-SHA256 before marking fine records as PAID.
           </Text>
         </View>
       </ScrollView>
+
+      {/* Real Razorpay Checkout WebView Modal */}
+      <Modal visible={checkoutOpen} animationType="slide" onRequestClose={() => setCheckoutOpen(false)}>
+        <View style={{ flex: 1, backgroundColor: '#0F172A', paddingTop: insets.top, paddingBottom: insets.bottom }}>
+          <View style={styles.webHeader}>
+            <Text style={styles.webHeaderTitle}>Razorpay Secure Checkout</Text>
+            <TouchableOpacity onPress={() => setCheckoutOpen(false)}>
+              <Text style={styles.webCloseBtn}>✕ Close</Text>
+            </TouchableOpacity>
+          </View>
+          {order && (
+            <WebView
+              originWhitelist={['*']}
+              source={{ html: buildRazorpayHtml(), baseUrl: 'https://checkout.razorpay.com' }}
+              onMessage={handleWebViewMessage}
+              javaScriptEnabled
+              domStorageEnabled
+              startInLoadingState
+            />
+          )}
+        </View>
+      </Modal>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  centerContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: colors.background,
-  },
-  loadingText: {
-    marginTop: 12,
-    fontSize: 14,
-    color: colors.textSecondary,
-  },
-  content: {
-    paddingBottom: 24,
-    paddingTop: 10,
-  },
-  card: {
-    padding: 20,
-  },
-  badgeRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  badgeLabel: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: colors.primary,
-    letterSpacing: 0.8,
-  },
-  fineTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: colors.textPrimary,
-    marginTop: 4,
-  },
-  amountText: {
-    fontSize: 32,
-    fontWeight: '900',
-    color: colors.primary,
-    marginVertical: 8,
-  },
-  divider: {
-    height: 1,
-    backgroundColor: colors.border,
-    marginVertical: 14,
-  },
-  detailRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginVertical: 4,
-  },
-  detailLabel: {
-    fontSize: 13,
-    color: colors.textMuted,
-  },
-  detailVal: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.textPrimary,
-  },
-  receiptCard: {
-    backgroundColor: colors.successSoft,
-    borderColor: colors.success,
-    alignItems: 'center',
-    padding: 16,
-  },
-  receiptTitle: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: colors.success,
-  },
-  receiptNo: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.textPrimary,
-    marginVertical: 4,
-  },
-  receiptTime: {
-    fontSize: 11,
-    color: colors.textSecondary,
-  },
-  actionArea: {
-    paddingHorizontal: 16,
-    marginTop: 12,
-  },
-  disclaimer: {
-    fontSize: 11,
-    color: colors.textMuted,
-    textAlign: 'center',
-    marginTop: 12,
-    lineHeight: 16,
-  },
+  container: { flex: 1, backgroundColor: colors.background },
+  centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.background },
+  loadingText: { marginTop: 12, fontSize: 14, color: colors.textSecondary },
+  content: { paddingBottom: 24, paddingTop: 10 },
+  card: { padding: 20 },
+  badgeRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
+  badgeLabel: { fontSize: 11, fontWeight: '800', color: colors.primary, letterSpacing: 0.8 },
+  fineTitle: { fontSize: 18, fontWeight: '700', color: colors.textPrimary, marginTop: 4 },
+  amountText: { fontSize: 32, fontWeight: '800', color: colors.navy, marginVertical: 10 },
+  divider: { height: 1, backgroundColor: colors.border, marginVertical: 12 },
+  detailRow: { flexDirection: 'row', justifyContent: 'space-between', marginVertical: 4 },
+  detailLabel: { fontSize: 13, color: colors.textMuted, fontWeight: '600' },
+  detailVal: { fontSize: 13, color: colors.textPrimary, fontWeight: '700', maxWidth: '60%' },
+  receiptCard: { marginTop: 12, backgroundColor: colors.successSoft, borderColor: colors.success, borderWidth: 1 },
+  receiptTitle: { fontSize: 14, fontWeight: '800', color: colors.success },
+  receiptNo: { fontSize: 15, fontWeight: '700', color: colors.textPrimary, marginTop: 4 },
+  receiptTime: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
+  actionArea: { padding: 16, marginTop: 10 },
+  disclaimer: { fontSize: 11, color: colors.textMuted, textAlign: 'center', marginTop: 12, lineHeight: 16 },
+  webHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 14, backgroundColor: colors.navy },
+  webHeaderTitle: { color: '#FFF', fontSize: 15, fontWeight: '700' },
+  webCloseBtn: { color: '#CBD5E1', fontSize: 13, fontWeight: '700' },
 });

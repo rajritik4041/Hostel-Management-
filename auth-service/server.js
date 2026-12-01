@@ -8,6 +8,9 @@ const { generalLimiter } = require('./src/middleware/rateLimiter');
 
 const app = express();
 
+// Trust the first proxy (Render reverse proxy) for accurate client IP in express-rate-limit
+app.set('trust proxy', 1);
+
 // Security Middleware
 app.use(helmet());
 app.use(cors({
