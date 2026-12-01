@@ -1,6 +1,6 @@
 import time
 import hashlib
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Optional, List
 from backend.app.core.config import settings
 
 def is_cloudinary_configured() -> bool:
