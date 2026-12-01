@@ -164,10 +164,10 @@ async def razorpay_webhook(
     body = await request.body()
     db = get_database()
     
-    # Verify webhook signature if configured
-    if is_razorpay_configured() and x_razorpay_signature:
-        if not verify_webhook_signature(body, x_razorpay_signature):
-            raise HTTPException(status_code=400, detail="Invalid webhook signature")
+    # Verify webhook signature whenever webhook secret is configured (mandatory for Live Mode)
+    if settings.RAZORPAY_WEBHOOK_SECRET:
+        if not x_razorpay_signature or not verify_webhook_signature(body, x_razorpay_signature):
+            raise HTTPException(status_code=400, detail="Invalid or missing webhook signature")
             
     payload = await request.json()
     event = payload.get("event")
@@ -178,6 +178,48 @@ async def razorpay_webhook(
         "payload": payload,
         "received_at": datetime.utcnow()
     })
+
+    # Handle payment.captured idempotently so Live payments settle even if app closes before /verify
+    if event == "payment.captured":
+        entity = payload.get("payload", {}).get("payment", {}).get("entity", {})
+        rzp_pay_id = entity.get("id")
+        rzp_order_id = entity.get("order_id")
+        notes = entity.get("notes") or {}
+        fine_id = notes.get("fine_id")
+        if rzp_pay_id and fine_id:
+            existing = await db.payments.find_one({"razorpay_payment_id": rzp_pay_id})
+            if not existing:
+                try:
+                    fine = await db.fines.find_one({"_id": ObjectId(fine_id)})
+                except Exception:
+                    fine = None
+                if fine:
+                    amt_inr = round(float(entity.get("amount", 0)) / 100.0, 2) or float(fine.get("amount", 0))
+                    rcpt = f"HOSTELOS-RCPT-{datetime.utcnow().strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
+                    pay_res = await db.payments.insert_one({
+                        "fine_id": fine_id,
+                        "student_id": fine.get("student_id"),
+                        "hostel_id": fine.get("hostel_id"),
+                        "amount": amt_inr,
+                        "currency": entity.get("currency", "INR"),
+                        "razorpay_order_id": rzp_order_id,
+                        "razorpay_payment_id": rzp_pay_id,
+                        "status": "captured",
+                        "receipt_number": rcpt,
+                        "source": "webhook",
+                        "created_at": datetime.utcnow()
+                    })
+                    await db.fines.update_one(
+                        {"_id": ObjectId(fine_id)},
+                        {"$set": {
+                            "status": "PAID",
+                            "paid_amount": amt_inr,
+                            "outstanding_amount": 0.0,
+                            "paid_at": datetime.utcnow(),
+                            "payment_id": str(pay_res.inserted_id),
+                            "razorpay_payment_id": rzp_pay_id
+                        }}
+                    )
     
     return {"status": "received"}
 

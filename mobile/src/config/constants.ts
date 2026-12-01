@@ -14,8 +14,8 @@ export const config = {
   maxLocationAgeSeconds: 30,
   qrExpirySeconds: 45,
 
-  // Razorpay
-  razorpayKeyId: 'rzp_test_placeholder_key',
+  // Razorpay (live/test key_id is fetched dynamically from backend /payments/create-order)
+  razorpayKeyId: '',
 
   // Dynamic server endpoint updaters
   updateEndpoints(authUrl: string, apiUrl: string) {

@@ -189,8 +189,23 @@ export const RazorpayCheckoutScreen: React.FC = () => {
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 20) + 28 }]}>
         <Card style={styles.card}>
           <View style={styles.badgeRow}>
-            <Text style={styles.badgeLabel}>{order?.is_mock ? 'OFFLINE TEST MODE' : 'RAZORPAY CHECKOUT'}</Text>
-            <Badge label={order?.is_mock ? 'Offline Mock' : 'Razorpay Live/Test'} variant="info" />
+            <Text style={styles.badgeLabel}>
+              {order?.is_mock
+                ? 'OFFLINE TEST MODE'
+                : String(order?.key_id || '').startsWith('rzp_live_')
+                ? 'LIVE PAYMENT GATEWAY'
+                : 'RAZORPAY TEST MODE'}
+            </Text>
+            <Badge
+              label={
+                order?.is_mock
+                  ? 'Offline Mock'
+                  : String(order?.key_id || '').startsWith('rzp_live_')
+                  ? 'Razorpay Live'
+                  : 'Razorpay Test'
+              }
+              variant={String(order?.key_id || '').startsWith('rzp_live_') ? 'success' : 'info'}
+            />
           </View>
 
           <Text style={styles.fineTitle}>{title}</Text>
