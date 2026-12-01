@@ -136,10 +136,13 @@ exports.sendEmailOtp = async (req, res) => {
           message: 'Email delivery timed out. Please try again.'
         });
       }
+      const safeDetail = String(emailErr.message || '').replace(/re_[A-Za-z0-9_]+/g, '[REDACTED]');
       return res.status(502).json({
         success: false,
         code: 'EMAIL_DELIVERY_FAILED',
-        message: 'Unable to deliver verification email right now. Please verify sender domain or try again later.'
+        message: safeDetail
+          ? `Email delivery failed: ${safeDetail}`
+          : 'Unable to deliver verification email right now. Please verify sender domain or try again later.'
       });
     }
 

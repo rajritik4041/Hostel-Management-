@@ -36,6 +36,7 @@ app.get('/health', (req, res) => {
     database: dbStatus,
     email_provider: config.email.provider,
     email_configured: config.email.isConfigured(),
+    email_from_domain: (config.email.from.match(/@([^>\s]+)/) || [])[1] || 'unknown',
     google_oauth_configured: config.oauth.google.isConfigured(),
     github_oauth_configured: config.oauth.github.isConfigured()
   });
