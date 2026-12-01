@@ -40,7 +40,7 @@ const attachWakeRetry = (client: typeof authApi) => {
       const waking = status === 502 || status === 503 || status === 504;
       if (reqConfig && !reqConfig._wakeRetry && (noResponse || waking)) {
         reqConfig._wakeRetry = true;
-        await new Promise((resolve) => setTimeout(resolve, 2000));
+        await new Promise<void>((resolve) => setTimeout(() => resolve(), 2000));
         return client(reqConfig);
       }
       return Promise.reject(error);

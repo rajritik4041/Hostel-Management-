@@ -1,6 +1,7 @@
-// Production host. Trailing slash is stripped so paths never become //auth.
+// Production hosts (Auth Service = api.billnest.space, Main FastAPI Backend = api3.billnest.space)
+export const PRODUCTION_AUTH_ORIGIN = 'https://api.billnest.space'.replace(/\/+$/, '');
 export const PRODUCTION_API_ORIGIN = 'https://api3.billnest.space'.replace(/\/+$/, '');
-export const PRODUCTION_AUTH_URL = `${PRODUCTION_API_ORIGIN}/auth`;
+export const PRODUCTION_AUTH_URL = `${PRODUCTION_AUTH_ORIGIN}/auth`;
 export const PRODUCTION_API_URL = `${PRODUCTION_API_ORIGIN}/api/v1`;
 
 function normalizeBase(url: string) {
