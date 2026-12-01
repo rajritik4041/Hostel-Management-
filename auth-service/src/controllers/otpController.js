@@ -119,10 +119,13 @@ exports.sendEmailOtp = async (req, res) => {
       emailResult = await sendOtpEmail(cleanEmail, rawOtp, purposeText);
     } catch (smtpErr) {
       console.error('[sendEmailOtp] SMTP Error:', smtpErr);
+      const isTimeout = /timeout|ETIMEDOUT|ECONNREFUSED|ESOCKET/i.test(smtpErr.message || smtpErr.code || '');
       return res.status(502).json({
         success: false,
         code: 'SMTP_DELIVERY_FAILED',
-        message: `Email delivery failed (${smtpErr.code || 'SMTP_ERROR'}): ${smtpErr.message}. Check SMTP_HOST, SMTP_PORT, SMTP_USER, and SMTP_PASS on the server.`
+        message: isTimeout
+          ? 'SMTP port 587/465 timed out (Render Free Plan blocks outbound SMTP). Add BREVO_API_KEY or RESEND_API_KEY (HTTPS) on Render.'
+          : `Email delivery failed (${smtpErr.code || 'SMTP_ERROR'}): ${smtpErr.message}`
       });
     }
 

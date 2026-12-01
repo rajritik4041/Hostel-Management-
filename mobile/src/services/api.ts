@@ -5,7 +5,7 @@ import { authStorage } from './authStorage';
 // Client for Node.js Auth & OTP microservice
 export const authApi = axios.create({
   baseURL: config.authBaseUrl,
-  timeout: 15000,
+  timeout: 25000,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -14,7 +14,7 @@ export const authApi = axios.create({
 // Client for FastAPI Main backend
 export const mainApi = axios.create({
   baseURL: config.apiBaseUrl,
-  timeout: 15000,
+  timeout: 25000,
   headers: {
     'Content-Type': 'application/json',
   },
