@@ -1,8 +1,7 @@
 """Auth routes served by the main API.
 
-The mobile app used to call a separate host (api.billnest.space) that has no DNS
-record, so every login failed with Axios "Network Error" before a response existed.
 These routes match the Node auth service contract and use the same users collection.
+Production origin: https://api3.billnest.space
 """
 import hashlib
 import logging

@@ -36,7 +36,7 @@ export const SettingsScreen: React.FC = () => {
     setApiUrlInput(PRODUCTION_API_URL);
     authApi.defaults.baseURL = PRODUCTION_AUTH_URL;
     mainApi.defaults.baseURL = PRODUCTION_API_URL;
-    Alert.alert('Reset Complete', 'Switched back to official Render cloud backends.');
+    Alert.alert('Reset Complete', 'Switched back to https://api3.billnest.space.');
   };
 
   const handleTestConnection = async () => {
@@ -88,10 +88,10 @@ export const SettingsScreen: React.FC = () => {
         <Card style={styles.activeCard}>
           <View style={styles.cardHeader}>
             <Text style={styles.sectionTitle}>Cloud Deployment Mode</Text>
-            <Badge label="Render Production" variant="success" />
+            <Badge label="Live API" variant="success" />
           </View>
           <Text style={styles.desc}>
-            HostelOS mobile is configured to communicate directly with your live Render cloud microservices.
+            HostelOS mobile talks to the live API at https://api3.billnest.space.
           </Text>
 
           <View style={styles.urlDisplayBox}>

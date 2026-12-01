@@ -98,7 +98,7 @@ async def root():
         "health": "/health"
     }
 
-# Auth lives on this same host. The old auth domain (api.billnest.space) has no DNS record.
+# Auth and /api/v1 are served on this same host (production: https://api3.billnest.space).
 app.include_router(auth_router)
 
 # Mount API v1 Routers
