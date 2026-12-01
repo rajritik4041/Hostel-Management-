@@ -6,7 +6,7 @@ class HostelBase(BaseModel):
     code: str = Field(..., example="BH-1")
     type: str = Field(..., example="Boys")  # Boys, Girls, Co-Ed
     address: str = Field(..., example="North Campus, Engineering Block")
-    location: dict = Field(default_factory=lambda: {"latitude": 28.5450, "longitude": 77.1920})
+    location: dict = Field(default_factory=lambda: {"latitude": 26.459162, "longitude": 82.4931548})
     total_floors: int = Field(default=3, ge=1)
     total_rooms: int = Field(default=60, ge=1)
     total_capacity: int = Field(default=120, ge=1)

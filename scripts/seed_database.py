@@ -29,7 +29,7 @@ HOSTELS = [
         "code": "BH-1",
         "type": "Boys",
         "address": "North Campus, Engineering Block A",
-        "location": {"latitude": 28.5450, "longitude": 77.1920},
+        "location": {"latitude": 26.459162, "longitude": 82.4931548},
         "total_floors": 3,
         "total_rooms": 60,
         "total_capacity": 120,
@@ -47,7 +47,7 @@ HOSTELS = [
         "code": "GH-1",
         "type": "Girls",
         "address": "South Campus, Medical Block B",
-        "location": {"latitude": 28.5460, "longitude": 77.1935},
+        "location": {"latitude": 26.459162, "longitude": 82.4931548},
         "total_floors": 4,
         "total_rooms": 80,
         "total_capacity": 160,
@@ -65,7 +65,7 @@ HOSTELS = [
         "code": "PG-1",
         "type": "Co-Ed",
         "address": "East Campus, Research Block C",
-        "location": {"latitude": 28.5475, "longitude": 77.1950},
+        "location": {"latitude": 26.459162, "longitude": 82.4931548},
         "total_floors": 2,
         "total_rooms": 40,
         "total_capacity": 80,
@@ -86,19 +86,19 @@ GEOFENCES = [
         "hostel_id": "hostel-bh1",
         "is_active": True,
         "points": [
-            {"point_number": 1, "latitude": 28.5458, "longitude": 77.1912},
-            {"point_number": 2, "latitude": 28.5458, "longitude": 77.1928},
-            {"point_number": 3, "latitude": 28.5442, "longitude": 77.1928},
-            {"point_number": 4, "latitude": 28.5442, "longitude": 77.1912}
+            {"point_number": 1, "latitude": 26.4636536, "longitude": 82.4881377},
+            {"point_number": 2, "latitude": 26.4636536, "longitude": 82.4981719},
+            {"point_number": 3, "latitude": 26.4546704, "longitude": 82.4981719},
+            {"point_number": 4, "latitude": 26.4546704, "longitude": 82.4881377}
         ],
         "geofence": {
             "type": "Polygon",
             "coordinates": [[
-                [77.1912, 28.5458],
-                [77.1928, 28.5458],
-                [77.1928, 28.5442],
-                [77.1912, 28.5442],
-                [77.1912, 28.5458]
+                [82.4881377, 26.4636536],
+                [82.4981719, 26.4636536],
+                [82.4981719, 26.4546704],
+                [82.4881377, 26.4546704],
+                [82.4881377, 26.4636536]
             ]]
         },
         "last_updated": datetime.utcnow(),
@@ -108,19 +108,19 @@ GEOFENCES = [
         "hostel_id": "hostel-gh1",
         "is_active": True,
         "points": [
-            {"point_number": 1, "latitude": 28.5468, "longitude": 77.1927},
-            {"point_number": 2, "latitude": 28.5468, "longitude": 77.1943},
-            {"point_number": 3, "latitude": 28.5452, "longitude": 77.1943},
-            {"point_number": 4, "latitude": 28.5452, "longitude": 77.1927}
+            {"point_number": 1, "latitude": 26.4636536, "longitude": 82.4881377},
+            {"point_number": 2, "latitude": 26.4636536, "longitude": 82.4981719},
+            {"point_number": 3, "latitude": 26.4546704, "longitude": 82.4981719},
+            {"point_number": 4, "latitude": 26.4546704, "longitude": 82.4881377}
         ],
         "geofence": {
             "type": "Polygon",
             "coordinates": [[
-                [77.1927, 28.5468],
-                [77.1943, 28.5468],
-                [77.1943, 28.5452],
-                [77.1927, 28.5452],
-                [77.1927, 28.5468]
+                [82.4881377, 26.4636536],
+                [82.4981719, 26.4636536],
+                [82.4981719, 26.4546704],
+                [82.4881377, 26.4546704],
+                [82.4881377, 26.4636536]
             ]]
         },
         "last_updated": datetime.utcnow(),
@@ -130,19 +130,19 @@ GEOFENCES = [
         "hostel_id": "hostel-pg1",
         "is_active": True,
         "points": [
-            {"point_number": 1, "latitude": 28.5483, "longitude": 77.1942},
-            {"point_number": 2, "latitude": 28.5483, "longitude": 77.1958},
-            {"point_number": 3, "latitude": 28.5467, "longitude": 77.1958},
-            {"point_number": 4, "latitude": 28.5467, "longitude": 77.1942}
+            {"point_number": 1, "latitude": 26.4636536, "longitude": 82.4881377},
+            {"point_number": 2, "latitude": 26.4636536, "longitude": 82.4981719},
+            {"point_number": 3, "latitude": 26.4546704, "longitude": 82.4981719},
+            {"point_number": 4, "latitude": 26.4546704, "longitude": 82.4881377}
         ],
         "geofence": {
             "type": "Polygon",
             "coordinates": [[
-                [77.1942, 28.5483],
-                [77.1958, 28.5483],
-                [77.1958, 28.5467],
-                [77.1942, 28.5467],
-                [77.1942, 28.5483]
+                [82.4881377, 26.4636536],
+                [82.4981719, 26.4636536],
+                [82.4981719, 26.4546704],
+                [82.4881377, 26.4546704],
+                [82.4881377, 26.4636536]
             ]]
         },
         "last_updated": datetime.utcnow(),
