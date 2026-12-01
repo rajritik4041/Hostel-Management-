@@ -28,7 +28,7 @@ export const FaceEnrollmentScreen: React.FC = () => {
   const insets = useSafeAreaInsets();
 
   const [consentGranted, setConsentGranted] = useState(true);
-  const [capturedAssets, setCapturedAssets] = useState<Record<number, { secure_url: string; public_id: string }>>({});
+  const [capturedAssets, setCapturedAssets] = useState<Record<number, { secure_url: string; public_id: string; base64?: string; error?: string; uploading?: boolean }>>({});
   const [enrolled, setEnrolled] = useState(false);
   const [loading, setLoading] = useState(false);
 
@@ -48,7 +48,39 @@ export const FaceEnrollmentScreen: React.FC = () => {
     }
   };
 
+  const uploadAngleBase64 = async (idx: number, angleName: string, base64: string) => {
+    setCapturedAssets((prev) => ({
+      ...prev,
+      [idx]: { secure_url: '', public_id: '', base64, uploading: true, error: undefined },
+    }));
+    try {
+      const upRes = await mainApi.post('/upload/image', {
+        image_base64: base64,
+        folder: 'HostelOS/face-enrollment',
+        angle: angleName,
+        student_id: user?.student_id || user?.id,
+      });
+      setCapturedAssets((prev) => ({
+        ...prev,
+        [idx]: { secure_url: upRes.data.secure_url, public_id: upRes.data.public_id, uploading: false },
+      }));
+    } catch (e: any) {
+      const errMsg = e.response?.data?.detail || e.message || 'Upload failed';
+      setCapturedAssets((prev) => ({
+        ...prev,
+        [idx]: { secure_url: '', public_id: '', base64, uploading: false, error: errMsg },
+      }));
+      Alert.alert('Upload Failed', errMsg);
+    }
+  };
+
   const handleCaptureAngle = async (idx: number, angleName: string) => {
+    const existing = capturedAssets[idx];
+    if (existing?.uploading) return;
+    if (existing?.error && existing?.base64) {
+      await uploadAngleBase64(idx, angleName, existing.base64);
+      return;
+    }
     try {
       if (Platform.OS === 'android') {
         const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.CAMERA);
@@ -71,21 +103,9 @@ export const FaceEnrollmentScreen: React.FC = () => {
         Alert.alert('Capture Error', 'Could not read captured image.');
         return;
       }
-      setLoading(true);
-      const upRes = await mainApi.post('/upload/image', {
-        image_base64: asset.base64,
-        folder: 'HostelOS/face-enrollment',
-        angle: angleName,
-        student_id: user?.student_id || user?.id,
-      });
-      setCapturedAssets((prev) => ({
-        ...prev,
-        [idx]: { secure_url: upRes.data.secure_url, public_id: upRes.data.public_id },
-      }));
+      await uploadAngleBase64(idx, angleName, asset.base64);
     } catch (e: any) {
-      Alert.alert('Upload Failed', e.response?.data?.detail || 'Could not upload face photo.');
-    } finally {
-      setLoading(false);
+      Alert.alert('Capture Error', e?.message || 'Could not open camera.');
     }
   };
 
@@ -181,19 +201,28 @@ export const FaceEnrollmentScreen: React.FC = () => {
           {ANGLES.map((a) => {
             const asset = capturedAssets[a.index];
             const isDone = Boolean(asset?.secure_url);
+            const isUploading = Boolean(asset?.uploading);
+            const hasError = Boolean(asset?.error);
             return (
               <TouchableOpacity
                 key={a.index}
                 style={[styles.angleBox, isDone && styles.angleBoxDone]}
                 onPress={() => handleCaptureAngle(a.index, a.angle)}
+                disabled={isUploading}
               >
-                {isDone ? (
+                {isUploading ? (
+                  <Text style={styles.angleIcon}>⏳</Text>
+                ) : isDone ? (
                   <Image source={{ uri: asset.secure_url }} style={{ width: 52, height: 52, borderRadius: 26, marginBottom: 6 }} />
+                ) : hasError ? (
+                  <Text style={styles.angleIcon}>⚠️</Text>
                 ) : (
                   <Text style={styles.angleIcon}>📷</Text>
                 )}
                 <Text style={styles.angleLabel}>{a.label}</Text>
-                <Text style={styles.angleDesc}>{isDone ? 'Captured ✓ (Tap to retake)' : a.desc}</Text>
+                <Text style={styles.angleDesc}>
+                  {isUploading ? 'Uploading...' : isDone ? 'Captured ✓ (Tap to retake)' : hasError ? 'Upload failed — Tap to retry' : a.desc}
+                </Text>
               </TouchableOpacity>
             );
           })}

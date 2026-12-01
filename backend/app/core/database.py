@@ -72,10 +72,13 @@ async def init_db_indexes():
         )
         await db.attendance_records.create_index([("hostel_id", 1), ("attendance_date", 1)])
 
-        # Fines & Payments
+        # Fines, Payments & Notifications
         await db.fines.create_index([("student_id", 1), ("status", 1)])
+        await db.fines.create_index([("hostel_id", 1), ("status", 1)])
+        await db.payments.create_index("fine_id")
         await db.payments.create_index("razorpay_order_id", unique=True, sparse=True)
         await db.payments.create_index("razorpay_payment_id", unique=True, sparse=True)
+        await db.notifications.create_index([("user_id", 1), ("is_read", 1)])
 
         # Complaints & Leave
         await db.complaints.create_index([("hostel_id", 1), ("status", 1)])
