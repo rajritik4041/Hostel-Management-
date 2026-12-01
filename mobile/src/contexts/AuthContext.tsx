@@ -49,7 +49,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setUser(userData);
       return { success: true };
     } catch (error: any) {
-      const message = error.response?.data?.message || 'Login failed. Please verify credentials.';
+      const message =
+        error.response?.data?.message ||
+        (error.message ? `Network/Server Error: ${error.message}` : 'Login failed. Please verify credentials.');
       return { success: false, message };
     }
   };

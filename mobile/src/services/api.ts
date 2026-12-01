@@ -29,8 +29,20 @@ const attachTokenInterceptor = async (reqConfig: InternalAxiosRequestConfig) => 
   return reqConfig;
 };
 
-authApi.interceptors.request.use(attachTokenInterceptor, (error) => Promise.reject(error));
-mainApi.interceptors.request.use(attachTokenInterceptor, (error) => Promise.reject(error));
+authApi.interceptors.request.use(
+  async (reqConfig) => {
+    reqConfig.baseURL = config.authBaseUrl;
+    return attachTokenInterceptor(reqConfig);
+  },
+  (error) => Promise.reject(error)
+);
+mainApi.interceptors.request.use(
+  async (reqConfig) => {
+    reqConfig.baseURL = config.apiBaseUrl;
+    return attachTokenInterceptor(reqConfig);
+  },
+  (error) => Promise.reject(error)
+);
 
 // Response interceptor with token refresh rotation
 let isRefreshing = false;
