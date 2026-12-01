@@ -19,10 +19,10 @@ export const HostelBoundaryMapScreen: React.FC = () => {
   const hostelId = route.params.hostelId;
 
   const [points, setPoints] = useState<GeofencePoint[]>([
-    { point_number: 1, latitude: 28.5458, longitude: 77.1912 },
-    { point_number: 2, latitude: 28.5458, longitude: 77.1928 },
-    { point_number: 3, latitude: 28.5442, longitude: 77.1928 },
-    { point_number: 4, latitude: 28.5442, longitude: 77.1912 },
+    { point_number: 1, latitude: 26.458975, longitude: 82.490667 },
+    { point_number: 2, latitude: 26.461180, longitude: 82.492441 },
+    { point_number: 3, latitude: 26.459680, longitude: 82.494937 },
+    { point_number: 4, latitude: 26.457395, longitude: 82.492701 },
   ]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -84,21 +84,12 @@ export const HostelBoundaryMapScreen: React.FC = () => {
   };
 
   const handleResetTemplate = () => {
-    if (hostelId === 'hostel-gh1') {
-      setPoints([
-        { point_number: 1, latitude: 28.5468, longitude: 77.1927 },
-        { point_number: 2, latitude: 28.5468, longitude: 77.1943 },
-        { point_number: 3, latitude: 28.5452, longitude: 77.1943 },
-        { point_number: 4, latitude: 28.5452, longitude: 77.1927 },
-      ]);
-    } else {
-      setPoints([
-        { point_number: 1, latitude: 28.5458, longitude: 77.1912 },
-        { point_number: 2, latitude: 28.5458, longitude: 77.1928 },
-        { point_number: 3, latitude: 28.5442, longitude: 77.1928 },
-        { point_number: 4, latitude: 28.5442, longitude: 77.1912 },
-      ]);
-    }
+    setPoints([
+      { point_number: 1, latitude: 26.458975, longitude: 82.490667 },
+      { point_number: 2, latitude: 26.461180, longitude: 82.492441 },
+      { point_number: 3, latitude: 26.459680, longitude: 82.494937 },
+      { point_number: 4, latitude: 26.457395, longitude: 82.492701 },
+    ]);
   };
 
   return (
