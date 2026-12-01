@@ -114,7 +114,17 @@ exports.sendEmailOtp = async (req, res) => {
     });
 
     const purposeText = purpose === 'password_reset' ? 'Password Reset' : 'Account Verification';
-    const emailResult = await sendOtpEmail(cleanEmail, rawOtp, purposeText);
+    let emailResult;
+    try {
+      emailResult = await sendOtpEmail(cleanEmail, rawOtp, purposeText);
+    } catch (smtpErr) {
+      console.error('[sendEmailOtp] SMTP Error:', smtpErr);
+      return res.status(502).json({
+        success: false,
+        code: 'SMTP_DELIVERY_FAILED',
+        message: `Email delivery failed (${smtpErr.code || 'SMTP_ERROR'}): ${smtpErr.message}. Check SMTP_HOST, SMTP_PORT, SMTP_USER, and SMTP_PASS on the server.`
+      });
+    }
 
     return res.status(200).json({
       success: true,

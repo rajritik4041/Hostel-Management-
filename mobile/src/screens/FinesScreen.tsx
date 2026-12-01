@@ -59,14 +59,36 @@ export const FinesScreen: React.FC = () => {
     setLoading(true);
     try {
       const qs = statusFilter !== 'ALL' ? `?status=${statusFilter}` : '';
-      const [finesRes, sumRes] = await Promise.all([
+      const [finesResult, sumResult] = await Promise.allSettled([
         mainApi.get(`/fines${qs}`),
         mainApi.get('/fines/summary'),
       ]);
-      setFines(finesRes.data || []);
-      setSummary(sumRes.data);
+      if (finesResult.status === 'rejected') {
+        throw finesResult.reason;
+      }
+      const list = finesResult.value.data || [];
+      setFines(list);
+      if (sumResult.status === 'fulfilled') {
+        setSummary(sumResult.value.data);
+      } else {
+        const pendingAmt = list.reduce(
+          (acc: number, f: any) => acc + (String(f.status).toUpperCase() === 'PAID' || String(f.status).toUpperCase() === 'CANCELLED' ? 0 : Number(f.outstanding_amount ?? f.amount ?? 0)),
+          0
+        );
+        const paidAmt = list.reduce(
+          (acc: number, f: any) => acc + (String(f.status).toUpperCase() === 'PAID' ? Number(f.amount ?? 0) : Number(f.paid_amount ?? 0)),
+          0
+        );
+        setSummary({
+          total_fines: list.length,
+          total_amount: pendingAmt + paidAmt,
+          paid_amount: paidAmt,
+          pending_amount: pendingAmt,
+          overdue_amount: 0,
+        });
+      }
     } catch (e: any) {
-      Alert.alert('Error Loading Fines', e.response?.data?.detail || 'Could not load fines from server.');
+      Alert.alert('Error Loading Fines', e.response?.data?.detail || e.message || 'Could not load fines from server.');
     } finally {
       setLoading(false);
     }

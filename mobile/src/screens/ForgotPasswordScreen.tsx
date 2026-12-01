@@ -31,7 +31,8 @@ export const ForgotPasswordScreen: React.FC = () => {
       setStep('reset');
       Alert.alert('Reset Code Sent', 'Check your email for the recovery code.');
     } catch (e: any) {
-      setErrorMsg(e.response?.data?.message || 'Failed to send recovery code.');
+      const msg = e.response?.data?.message || e.message || 'Failed to send recovery code.';
+      setErrorMsg(msg);
     } finally {
       setLoading(false);
     }
