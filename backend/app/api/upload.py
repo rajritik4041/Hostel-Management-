@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+import base64
+from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, Form
 from pydantic import BaseModel, Field
 from typing import Optional, List
 from backend.app.core.security import get_current_user
@@ -39,6 +40,39 @@ async def upload_image(
             image_base64=payload.image_base64,
             folder=payload.folder,
             public_id=payload.public_id,
+            tags=tags or None,
+        )
+        return {"success": True, **result}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Cloudinary upload failed: {str(e)}")
+
+
+@router.post("/multipart")
+async def upload_multipart_image(
+    file: UploadFile = File(...),
+    folder: str = Form(default="HostelOS/face-enrollment"),
+    angle: Optional[str] = Form(default=None),
+    student_id: Optional[str] = Form(default=None),
+    current_user: dict = Depends(get_current_user),
+):
+    """
+    Multipart/form-data image upload endpoint for Cloudinary or validated JPEG fallback.
+    """
+    raw_bytes = await file.read()
+    if not raw_bytes:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+    b64 = base64.b64encode(raw_bytes).decode("ascii")
+    tags: List[str] = []
+    if angle:
+        tags.append(angle)
+    if student_id:
+        tags.append(f"student_{student_id}")
+    try:
+        result = upload_base64_image_to_cloudinary(
+            image_base64=b64,
+            folder=folder,
             tags=tags or None,
         )
         return {"success": True, **result}

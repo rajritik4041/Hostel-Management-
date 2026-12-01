@@ -15,6 +15,7 @@ from backend.app.core.razorpay_client import (
 from backend.app.schemas.fine_payment import (
     CreateOrderRequest, OrderResponse, VerifyPaymentRequest, PaymentRecordResponse
 )
+from backend.app.utils.fine_accounting import normalize_fine_doc
 
 router = APIRouter(prefix="/payments", tags=["Razorpay Payments"])
 
@@ -27,13 +28,20 @@ async def create_payment_order(
     fine = await db.fines.find_one({"_id": ObjectId(payload.fine_id)})
     if not fine:
         raise HTTPException(status_code=404, detail="Fine not found")
-        
-    if fine.get("status") == "Paid":
+
+    captured = []
+    async for p in db.payments.find({"fine_id": payload.fine_id, "status": "captured"}):
+        captured.append(p)
+    norm_fine = normalize_fine_doc(fine, captured)
+
+    if norm_fine["status"] == "CANCELLED":
+        raise HTTPException(status_code=400, detail="This fine has been cancelled.")
+    if norm_fine["status"] == "PAID" or norm_fine["outstanding_amount"] <= 0:
         raise HTTPException(status_code=400, detail="This fine has already been paid in full.")
         
     receipt_id = f"rcpt_{fine['_id']}_{uuid.uuid4().hex[:6]}"
     order = create_razorpay_order(
-        amount_in_inr=fine["amount"],
+        amount_in_inr=norm_fine["outstanding_amount"],
         receipt_id=receipt_id,
         notes={"fine_id": payload.fine_id, "student_id": str(current_user["id"])}
     )
@@ -77,6 +85,13 @@ async def verify_payment(
             "receipt_number": existing_payment.get("receipt_number")
         }
 
+    captured = []
+    async for p in db.payments.find({"fine_id": payload.fine_id, "status": "captured"}):
+        captured.append(p)
+    norm_fine = normalize_fine_doc(fine, captured)
+    if norm_fine["status"] == "PAID" or norm_fine["outstanding_amount"] <= 0:
+        raise HTTPException(status_code=400, detail="Fine is already paid in full.")
+
     # Verify signature
     is_valid = verify_payment_signature(
         razorpay_order_id=payload.razorpay_order_id,
@@ -88,14 +103,16 @@ async def verify_payment(
         raise HTTPException(status_code=400, detail="Invalid payment signature. Payment could not be verified.")
         
     receipt_number = f"HOSTELOS-RCPT-{datetime.utcnow().strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
+    paid_amount_now = norm_fine["outstanding_amount"]
+    total_paid_after = round(norm_fine["paid_amount"] + paid_amount_now, 2)
     
     # Atomic transaction: Save payment and update fine
     payment_doc = {
         "fine_id": payload.fine_id,
         "student_id": str(current_user["id"]),
         "student_name": current_user.get("full_name"),
-        "hostel_id": fine.get("hostel_id"),
-        "amount": fine["amount"],
+        "hostel_id": norm_fine.get("hostel_id"),
+        "amount": paid_amount_now,
         "currency": "INR",
         "razorpay_order_id": payload.razorpay_order_id,
         "razorpay_payment_id": payload.razorpay_payment_id,
@@ -106,12 +123,14 @@ async def verify_payment(
     
     payment_res = await db.payments.insert_one(payment_doc)
     
-    # Mark fine as Paid
+    # Mark fine as PAID with zero outstanding
     await db.fines.update_one(
         {"_id": ObjectId(payload.fine_id)},
         {
             "$set": {
-                "status": "Paid",
+                "status": "PAID",
+                "paid_amount": total_paid_after,
+                "outstanding_amount": 0.0,
                 "paid_at": datetime.utcnow(),
                 "payment_id": str(payment_res.inserted_id),
                 "razorpay_payment_id": payload.razorpay_payment_id
@@ -123,17 +142,18 @@ async def verify_payment(
     await db.notifications.insert_one({
         "user_id": str(current_user["id"]),
         "title": "Payment Confirmed",
-        "message": f"Payment of ₹{fine['amount']:.0f} for fine '{fine['category']}' successful. Receipt: {receipt_number}.",
+        "message": f"Payment of ₹{paid_amount_now:.0f} for fine '{norm_fine['category']}' successful. Receipt: {receipt_number}.",
         "type": "payment",
+        "reference_id": payload.fine_id,
         "is_read": False,
         "created_at": datetime.utcnow()
     })
     
     return {
         "success": True,
-        "message": "Payment verified successfully. Fine marked as Paid.",
+        "message": "Payment verified successfully. Fine marked as PAID.",
         "receipt_number": receipt_number,
-        "amount": fine["amount"]
+        "amount": paid_amount_now
     }
 
 @router.post("/webhook")

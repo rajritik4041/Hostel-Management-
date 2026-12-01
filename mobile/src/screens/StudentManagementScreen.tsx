@@ -29,6 +29,8 @@ type PhotoSlot = {
   label: string;
   secureUrl: string;
   publicId: string;
+  base64?: string;
+  error?: string;
   uploading: boolean;
 };
 
@@ -38,6 +40,8 @@ const createEmptySlots = (): PhotoSlot[] =>
     label: s.label,
     secureUrl: '',
     publicId: '',
+    base64: undefined,
+    error: undefined,
     uploading: false,
   }));
 
@@ -120,7 +124,43 @@ export const StudentManagementScreen: React.FC = () => {
     return granted === PermissionsAndroid.RESULTS.GRANTED;
   };
 
+  const uploadSlotBase64 = async (index: number, base64: string) => {
+    setPhotoSlots((prev) =>
+      prev.map((s, i) => (i === index ? { ...s, uploading: true, error: undefined, base64 } : s))
+    );
+    try {
+      const uploadRes = await mainApi.post('/upload/image', {
+        image_base64: base64,
+        folder: 'HostelOS/face-enrollment',
+        angle: photoSlots[index].type,
+        student_id: regNo.trim() || undefined,
+      });
+
+      setPhotoSlots((prev) =>
+        prev.map((s, i) =>
+          i === index
+            ? {
+                ...s,
+                secureUrl: uploadRes.data.secure_url,
+                publicId: uploadRes.data.public_id || '',
+                base64: undefined,
+                error: undefined,
+                uploading: false,
+              }
+            : s
+        )
+      );
+    } catch (e: any) {
+      const errMsg = e.response?.data?.detail || e.message || 'Upload failed';
+      setPhotoSlots((prev) =>
+        prev.map((s, i) => (i === index ? { ...s, uploading: false, error: errMsg } : s))
+      );
+      Alert.alert('Upload Failed', errMsg);
+    }
+  };
+
   const handleCaptureSlot = async (index: number, source: 'camera' | 'gallery') => {
+    if (photoSlots[index]?.uploading) return; // Prevent duplicate upload taps
     try {
       if (source === 'camera') {
         const ok = await requestCameraPermission();
@@ -160,34 +200,9 @@ export const StudentManagementScreen: React.FC = () => {
         return;
       }
 
-      setPhotoSlots((prev) =>
-        prev.map((s, i) => (i === index ? { ...s, uploading: true } : s))
-      );
-
-      const uploadRes = await mainApi.post('/upload/image', {
-        image_base64: asset.base64,
-        folder: 'HostelOS/face-enrollment',
-        angle: photoSlots[index].type,
-        student_id: regNo.trim() || undefined,
-      });
-
-      setPhotoSlots((prev) =>
-        prev.map((s, i) =>
-          i === index
-            ? {
-                ...s,
-                secureUrl: uploadRes.data.secure_url,
-                publicId: uploadRes.data.public_id || '',
-                uploading: false,
-              }
-            : s
-        )
-      );
+      await uploadSlotBase64(index, asset.base64);
     } catch (e: any) {
-      setPhotoSlots((prev) =>
-        prev.map((s, i) => (i === index ? { ...s, uploading: false } : s))
-      );
-      Alert.alert('Upload Failed', e.response?.data?.detail || 'Could not upload photo.');
+      Alert.alert('Photo Error', e?.message || 'Could not process photo.');
     }
   };
 
@@ -441,7 +456,9 @@ export const StudentManagementScreen: React.FC = () => {
 
               {/* 6-Photo Biometric Reference Capture */}
               <View style={styles.bioSection}>
-                <Text style={styles.bioTitle}>6 Student Face Reference Photos *</Text>
+                <Text style={styles.bioTitle}>
+                  6 Student Face Reference Photos * ({photoSlots.filter((s) => Boolean(s.secureUrl)).length}/6 Uploaded)
+                </Text>
                 <Text style={styles.bioSub}>Capture all 6 real angles via Camera or Gallery. Photo 1 becomes the student's profile avatar.</Text>
                 <View style={styles.photoGrid}>
                   {photoSlots.map((slot, idx) => (
@@ -449,9 +466,18 @@ export const StudentManagementScreen: React.FC = () => {
                       {slot.uploading ? (
                         <View style={[styles.slotImg, { justifyContent: 'center', alignItems: 'center', backgroundColor: colors.surfaceSubtle }]}>
                           <ActivityIndicator size="small" color={colors.primary} />
+                          <Text style={{ fontSize: 9, color: colors.primary, marginTop: 2 }}>Uploading</Text>
                         </View>
                       ) : slot.secureUrl ? (
                         <Image source={{ uri: slot.secureUrl }} style={styles.slotImg} />
+                      ) : slot.error ? (
+                        <TouchableOpacity
+                          onPress={() => slot.base64 && uploadSlotBase64(idx, slot.base64)}
+                          style={[styles.slotImg, { justifyContent: 'center', alignItems: 'center', backgroundColor: colors.errorSoft, borderWidth: 1, borderColor: colors.error }]}
+                        >
+                          <Text style={{ fontSize: 16 }}>⚠️</Text>
+                          <Text style={{ fontSize: 9, color: colors.error, fontWeight: '700' }}>Tap Retry</Text>
+                        </TouchableOpacity>
                       ) : (
                         <View style={[styles.slotImg, { justifyContent: 'center', alignItems: 'center', backgroundColor: colors.surfaceSubtle, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.border }]}>
                           <Text style={{ fontSize: 18 }}>👤</Text>
@@ -459,10 +485,10 @@ export const StudentManagementScreen: React.FC = () => {
                         </View>
                       )}
                       <View style={styles.slotActions}>
-                        <TouchableOpacity onPress={() => handleCaptureSlot(idx, 'camera')} style={styles.slotBtn}>
+                        <TouchableOpacity onPress={() => handleCaptureSlot(idx, 'camera')} disabled={slot.uploading} style={styles.slotBtn}>
                           <Text style={styles.slotBtnTxt}>📷</Text>
                         </TouchableOpacity>
-                        <TouchableOpacity onPress={() => handleCaptureSlot(idx, 'gallery')} style={styles.slotBtn}>
+                        <TouchableOpacity onPress={() => handleCaptureSlot(idx, 'gallery')} disabled={slot.uploading} style={styles.slotBtn}>
                           <Text style={styles.slotBtnTxt}>🖼️</Text>
                         </TouchableOpacity>
                       </View>

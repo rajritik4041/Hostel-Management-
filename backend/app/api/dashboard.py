@@ -5,6 +5,7 @@ from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Response
 from backend.app.core.database import get_database
 from backend.app.core.security import get_current_user, require_roles
+from backend.app.utils.fine_accounting import normalize_fine_doc, build_student_fine_query
 
 router = APIRouter(prefix="/dashboard", tags=["Dashboards & Analytics"])
 
@@ -37,12 +38,14 @@ async def get_super_admin_dashboard(current_user: dict = Depends(require_roles([
 
     pending_complaints = await db.complaints.count_documents({"status": {"$in": ["Submitted", "In Progress"]}})
     pending_leave = await db.leave_requests.count_documents({"status": "Submitted"})
-    pending_fines_cursor = db.fines.find({"status": "Pending"})
+    pending_fines_cursor = db.fines.find({})
     pending_fines = 0
     pending_dues_inr = 0.0
     async for f in pending_fines_cursor:
-        pending_fines += 1
-        pending_dues_inr += f.get("amount", 0.0)
+        norm = normalize_fine_doc(f)
+        if norm["status"] in ("PENDING", "PARTIALLY_PAID", "OVERDUE"):
+            pending_fines += 1
+            pending_dues_inr += norm["outstanding_amount"]
     
     # Total revenue collected
     payments_cursor = db.payments.find({"status": "captured"})
@@ -132,10 +135,21 @@ async def get_student_dashboard(current_user: dict = Depends(get_current_user)):
     attended_sessions = await db.attendance_records.count_documents({"student_id": student_id, "status": {"$in": ["present", "late", "excused"]}})
     attendance_pct = (attended_sessions / total_sessions * 100) if total_sessions > 0 else 100.0
     
-    pending_fines_cursor = db.fines.find({"student_id": student_id, "status": "Pending"})
+    student_fines = []
+    async for f in db.fines.find(build_student_fine_query(current_user)):
+        student_fines.append(f)
+    fine_ids = [str(f["_id"]) for f in student_fines]
+    payments_map: dict = {}
+    if fine_ids:
+        async for p in db.payments.find({"fine_id": {"$in": fine_ids}, "status": "captured"}):
+            payments_map.setdefault(str(p.get("fine_id")), []).append(p)
+
     pending_fine_amount = 0.0
-    async for f in pending_fines_cursor:
-        pending_fine_amount += f.get("amount", 0.0)
+    for f in student_fines:
+        norm = normalize_fine_doc(f, payments_map.get(str(f["_id"]), []))
+        if norm["status"] not in ("PAID", "CANCELLED"):
+            pending_fine_amount += norm["outstanding_amount"]
+    pending_fine_amount = round(pending_fine_amount, 2)
         
     my_complaints_count = await db.complaints.count_documents({"student_id": student_id, "status": {"$in": ["Submitted", "In Progress"]}})
     my_active_leave = await db.leave_requests.find_one({"student_id": student_id, "status": "Approved", "expected_return_date": {"$gte": datetime.utcnow()}})

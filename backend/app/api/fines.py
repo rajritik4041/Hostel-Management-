@@ -7,6 +7,7 @@ from bson import ObjectId
 from backend.app.core.database import get_database
 from backend.app.core.security import get_current_user, require_roles, verify_hostel_access
 from backend.app.schemas.fine_payment import FineCreate, FineResponse
+from backend.app.utils.fine_accounting import normalize_fine_doc, build_student_fine_query
 
 router = APIRouter(prefix="/fines", tags=["Fines & Penalties"])
 
@@ -40,7 +41,9 @@ async def create_fine(
     doc["issued_by"] = current_user.get("full_name") or "Hostel Warden"
     doc["issued_by_id"] = str(current_user.get("id"))
     doc["issue_date"] = payload.issue_date or datetime.utcnow()
-    doc["status"] = "Pending"
+    doc["paid_amount"] = 0.0
+    doc["outstanding_amount"] = round(float(payload.amount), 2)
+    doc["status"] = "PENDING"
     doc["created_at"] = datetime.utcnow()
     
     res = await db.fines.insert_one(doc)
@@ -63,11 +66,22 @@ async def create_fine(
         "title": "New Hostel Fine Issued",
         "message": f"A fine of ₹{payload.amount:.0f} was issued for {payload.category}. Due date: {payload.due_date.strftime('%Y-%m-%d')}.",
         "type": "fine",
+        "reference_id": doc["id"],
         "is_read": False,
         "created_at": datetime.utcnow()
     })
     
-    return FineResponse(**doc)
+    return FineResponse(**normalize_fine_doc(doc, []))
+
+async def _fetch_payments_by_fine(db, fine_ids: List[str]) -> dict:
+    if not fine_ids:
+        return {}
+    payments_map: dict = {}
+    cursor = db.payments.find({"fine_id": {"$in": fine_ids}, "status": "captured"})
+    async for p in cursor:
+        fid = str(p.get("fine_id"))
+        payments_map.setdefault(fid, []).append(p)
+    return payments_map
 
 @router.get("/summary")
 async def get_fines_summary(
@@ -78,33 +92,33 @@ async def get_fines_summary(
     query: dict = {}
     role = current_user.get("role")
     if role == "student":
-        query["student_id"] = str(current_user["id"])
+        query.update(build_student_fine_query(current_user))
     elif role in ("warden", "assistant_warden") and current_user.get("hostel_id"):
         query["hostel_id"] = current_user.get("hostel_id")
     elif hostel_id:
         query["hostel_id"] = hostel_id
 
-    now = datetime.utcnow()
+    raw_fines = []
+    async for f in db.fines.find(query):
+        raw_fines.append(f)
+    payments_map = await _fetch_payments_by_fine(db, [str(f["_id"]) for f in raw_fines])
+
     total_fines = 0
     total_amount = 0.0
     paid_amount = 0.0
     pending_amount = 0.0
     overdue_amount = 0.0
 
-    cursor = db.fines.find(query)
-    async for f in cursor:
-        if f.get("status") == "Cancelled":
+    for f in raw_fines:
+        norm = normalize_fine_doc(f, payments_map.get(str(f["_id"]), []))
+        if norm["status"] == "CANCELLED":
             continue
-        amt = float(f.get("amount", 0) or 0)
         total_fines += 1
-        total_amount += amt
-        if f.get("status") == "Paid":
-            paid_amount += amt
-        else:
-            pending_amount += amt
-            due = f.get("due_date")
-            if isinstance(due, datetime) and due < now:
-                overdue_amount += amt
+        total_amount += norm["amount"]
+        paid_amount += norm["paid_amount"]
+        pending_amount += norm["outstanding_amount"]
+        if norm["status"] == "OVERDUE":
+            overdue_amount += norm["outstanding_amount"]
 
     return {
         "total_fines": total_fines,
@@ -117,27 +131,38 @@ async def get_fines_summary(
 @router.get("", response_model=List[FineResponse])
 async def list_fines(
     hostel_id: Optional[str] = None,
+    room_number: Optional[str] = None,
+    student_id: Optional[str] = None,
     status: Optional[str] = None,
     current_user: dict = Depends(get_current_user)
 ):
     db = get_database()
-    query = {}
+    query: dict = {}
     
     if current_user.get("role") == "student":
-        query["student_id"] = str(current_user["id"])
-    elif current_user.get("role") in ("warden", "assistant_warden") and current_user.get("hostel_id"):
-        query["hostel_id"] = current_user.get("hostel_id")
-    elif hostel_id:
-        query["hostel_id"] = hostel_id
+        query.update(build_student_fine_query(current_user))
+    else:
+        if current_user.get("role") in ("warden", "assistant_warden") and current_user.get("hostel_id"):
+            query["hostel_id"] = current_user.get("hostel_id")
+        elif hostel_id:
+            query["hostel_id"] = hostel_id
+        if student_id:
+            query["student_id"] = student_id
+        if room_number:
+            query["room_number"] = room_number
         
-    if status:
-        query["status"] = status
-        
-    cursor = db.fines.find(query).sort("issue_date", -1)
+    raw_fines = []
+    async for f in db.fines.find(query).sort("issue_date", -1):
+        raw_fines.append(f)
+    payments_map = await _fetch_payments_by_fine(db, [str(f["_id"]) for f in raw_fines])
+
     results = []
-    async for f in cursor:
-        f["id"] = str(f["_id"])
-        results.append(FineResponse(**f))
+    filter_status = status.strip().upper() if status else None
+    for f in raw_fines:
+        norm = normalize_fine_doc(f, payments_map.get(str(f["_id"]), []))
+        if filter_status and norm["status"] != filter_status:
+            continue
+        results.append(FineResponse(**norm))
     return results
 
 @router.get("/{fine_id}", response_model=FineResponse)

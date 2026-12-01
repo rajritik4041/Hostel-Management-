@@ -101,32 +101,51 @@ export const AttendanceScannerScreen: React.FC = () => {
   const fetchLiveGPS = async () => {
     setLocVerifying(true);
     try {
+      Geolocation.setRNConfiguration({
+        skipPermissionRequests: false,
+        authorizationLevel: 'whenInUse',
+        locationProvider: 'auto',
+      });
+
       if (Platform.OS === 'android') {
-        const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION, {
-          title: 'Location Permission',
-          message: 'HostelOS needs your GPS location to verify you are inside the hostel geofence.',
-          buttonPositive: 'Allow',
-          buttonNegative: 'Cancel',
-        });
-        if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
+        const granted = await PermissionsAndroid.requestMultiple([
+          PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
+          PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION,
+        ]);
+        const fineOk = granted[PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION] === PermissionsAndroid.RESULTS.GRANTED;
+        const coarseOk = granted[PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION] === PermissionsAndroid.RESULTS.GRANTED;
+        if (!fineOk && !coarseOk) {
           setLocVerifying(false);
           setLocationStatus({ is_inside: false, message: 'Location permission denied. Enable GPS permission to mark attendance.' });
           return;
         }
       }
+
+      const onSuccess = (pos: any) => {
+        const { latitude, longitude, accuracy } = pos.coords;
+        setGpsLatitude(latitude);
+        setGpsLongitude(longitude);
+        setGpsAccuracy(accuracy);
+        verifyLocation(latitude, longitude, accuracy);
+      };
+
       Geolocation.getCurrentPosition(
-        (pos) => {
-          const { latitude, longitude, accuracy } = pos.coords;
-          setGpsLatitude(latitude);
-          setGpsLongitude(longitude);
-          setGpsAccuracy(accuracy);
-          verifyLocation(latitude, longitude, accuracy);
+        onSuccess,
+        () => {
+          // Fallback to Network / Wi-Fi / Cell provider when GPS satellite fix is unavailable
+          Geolocation.getCurrentPosition(
+            onSuccess,
+            (fallbackErr) => {
+              setLocVerifying(false);
+              setLocationStatus({
+                is_inside: false,
+                message: `GPS unavailable (${fallbackErr.message}). Please turn ON Device Location (GPS) in Android settings and tap Refresh Live GPS.`,
+              });
+            },
+            { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 }
+          );
         },
-        (err) => {
-          setLocVerifying(false);
-          setLocationStatus({ is_inside: false, message: `GPS unavailable (${err.message}). Step outdoors or enable High Accuracy GPS.` });
-        },
-        { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 }
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 }
       );
     } catch (e) {
       setLocVerifying(false);
@@ -250,16 +269,18 @@ export const AttendanceScannerScreen: React.FC = () => {
         {/* 1. ADMIN FIXED TIME WINDOW CARD */}
         <Card style={styles.windowCard}>
           <View style={styles.windowHeader}>
-            <View>
+            <View style={{ flex: 1, marginRight: 8 }}>
               <Text style={styles.windowLabel}>Fixed Roll Call Window (Admin Defined)</Text>
               <Text style={styles.windowHours}>
                 ⏰ {sessionStartTime} – {sessionEndTime}
               </Text>
             </View>
-            <Badge
-              label={isWindowOpen ? 'Window Active' : 'Window Closed'}
-              variant={isWindowOpen ? 'success' : 'danger'}
-            />
+            <View style={{ flexShrink: 0 }}>
+              <Badge
+                label={isWindowOpen ? 'Window Active' : 'Window Closed'}
+                variant={isWindowOpen ? 'success' : 'danger'}
+              />
+            </View>
           </View>
           <Text style={styles.windowNotice}>
             {isWindowOpen
@@ -271,14 +292,16 @@ export const AttendanceScannerScreen: React.FC = () => {
         {/* 2. LIVE GEOFENCE BOUNDARY CARD */}
         <Card style={styles.locCard}>
           <View style={styles.locHeader}>
-            <Text style={styles.locTitle}>Hostel Geofence Boundary</Text>
+            <Text style={[styles.locTitle, { flex: 1, marginRight: 8 }]}>Hostel Geofence Boundary</Text>
             {locVerifying ? (
               <ActivityIndicator size="small" color={colors.primary} />
             ) : (
-              <Badge
-                label={locationStatus?.is_inside ? 'Inside Perimeter' : 'Outside Perimeter'}
-                variant={locationStatus?.is_inside ? 'success' : 'danger'}
-              />
+              <View style={{ flexShrink: 0 }}>
+                <Badge
+                  label={locationStatus?.is_inside ? 'Inside Perimeter' : 'Outside Perimeter'}
+                  variant={locationStatus?.is_inside ? 'success' : 'danger'}
+                />
+              </View>
             )}
           </View>
 
@@ -342,7 +365,7 @@ export const AttendanceScannerScreen: React.FC = () => {
             title={submitting ? 'Verifying Face & Geofence...' : 'Verify Face & Mark Attendance'}
             onPress={handleMarkAttendance}
             loading={submitting}
-            disabled={!locationStatus?.is_inside || !isWindowOpen || !capturedSelfie}
+            disabled={submitting}
             style={styles.submitBtn}
           />
 

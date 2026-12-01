@@ -113,18 +113,46 @@ export const NotificationCenterScreen: React.FC = () => {
     </Card>
   );
 
+  const handleNotificationPress = async (item: AppNotification) => {
+    if (!item.is_read) {
+      try {
+        await mainApi.put(`/notifications/${item.id}/read`);
+        setNotifications((prev) =>
+          prev.map((n) => (n.id === item.id ? { ...n, is_read: true } : n))
+        );
+      } catch (e) {
+        console.warn('Error marking notification read:', e);
+      }
+    }
+
+    const t = String(item.type || '').toLowerCase();
+    if (t === 'fine' || t === 'payment') {
+      navigation.navigate('FinesList');
+    } else if (t === 'notice') {
+      setActiveTab('notices');
+    } else if (t === 'leave') {
+      navigation.navigate('LeaveList');
+    } else if (t === 'complaint') {
+      navigation.navigate('ComplaintsList');
+    } else if (t === 'attendance') {
+      navigation.navigate('AttendanceHistory', {});
+    }
+  };
+
   const renderNotification = ({ item }: { item: AppNotification }) => (
-    <Card style={!item.is_read ? { ...styles.card, ...styles.unreadCard } : styles.card}>
-      <View style={styles.headerRow}>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.title}>{item.title}</Text>
-          <Text style={styles.type}>Category: {item.type.toUpperCase()}</Text>
+    <TouchableOpacity activeOpacity={0.85} onPress={() => handleNotificationPress(item)}>
+      <Card style={!item.is_read ? { ...styles.card, ...styles.unreadCard } : styles.card}>
+        <View style={styles.headerRow}>
+          <View style={{ flex: 1, marginRight: 8 }}>
+            <Text style={styles.title}>{item.title}</Text>
+            <Text style={styles.type}>Category: {item.type.toUpperCase()}</Text>
+          </View>
+          {!item.is_read ? <Badge label="New" variant="primary" /> : null}
         </View>
-        {!item.is_read ? <Badge label="New" variant="primary" /> : null}
-      </View>
-      <Text style={styles.message}>{item.message}</Text>
-      <Text style={styles.date}>{item.created_at?.substring(0, 16).replace('T', ' ')} UTC</Text>
-    </Card>
+        <Text style={styles.message}>{item.message}</Text>
+        <Text style={styles.date}>{item.created_at?.substring(0, 16).replace('T', ' ')} UTC &bull; Tap to view</Text>
+      </Card>
+    </TouchableOpacity>
   );
 
   return (

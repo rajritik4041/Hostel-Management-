@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity, Alert, RefreshControl, Modal, ScrollView
 } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RootStackParamList } from '../types';
@@ -36,6 +36,7 @@ export const FinesScreen: React.FC = () => {
 
   const [fines, setFines] = useState<any[]>([]);
   const [summary, setSummary] = useState<any>(null);
+  const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [loading, setLoading] = useState(false);
 
   // Impose Fine Modal (Staff only)
@@ -57,14 +58,15 @@ export const FinesScreen: React.FC = () => {
   const fetchFines = async () => {
     setLoading(true);
     try {
+      const qs = statusFilter !== 'ALL' ? `?status=${statusFilter}` : '';
       const [finesRes, sumRes] = await Promise.all([
-        mainApi.get('/fines'),
+        mainApi.get(`/fines${qs}`),
         mainApi.get('/fines/summary'),
       ]);
       setFines(finesRes.data || []);
       setSummary(sumRes.data);
-    } catch (e) {
-      console.warn('Error fetching fines:', e);
+    } catch (e: any) {
+      Alert.alert('Error Loading Fines', e.response?.data?.detail || 'Could not load fines from server.');
     } finally {
       setLoading(false);
     }
@@ -84,9 +86,11 @@ export const FinesScreen: React.FC = () => {
     }
   };
 
-  useEffect(() => {
-    fetchFines();
-  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      fetchFines();
+    }, [statusFilter])
+  );
 
   const openImposeModal = () => {
     setSelectedStudent(null);
@@ -187,15 +191,17 @@ export const FinesScreen: React.FC = () => {
   };
 
   const renderFine = ({ item }: { item: any }) => {
-    const isPending = item.status === 'Pending';
-    const isPaid = item.status === 'Paid';
-    const isOverdue = isPending && item.due_date && new Date(item.due_date) < new Date();
-    const displayStatus = isOverdue ? 'Overdue' : item.status;
+    const st = String(item.status || 'PENDING').toUpperCase();
+    const isPaid = st === 'PAID';
+    const isCancelled = st === 'CANCELLED';
+    const isPayable = !isPaid && !isCancelled && Number(item.outstanding_amount ?? item.amount) > 0;
+    const outstanding = Number(item.outstanding_amount ?? (isPaid ? 0 : item.amount) ?? 0);
+    const paidAmt = Number(item.paid_amount ?? (isPaid ? item.amount : 0) ?? 0);
 
     return (
       <Card style={styles.card}>
         <View style={styles.row}>
-          <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, marginRight: 8 }}>
             <Text style={styles.category}>{item.category}</Text>
             {isStaff && (
               <Text style={styles.studentName}>
@@ -206,46 +212,53 @@ export const FinesScreen: React.FC = () => {
             {item.remarks ? <Text style={styles.remarks}>Note: {item.remarks}</Text> : null}
           </View>
           <Badge
-            label={displayStatus}
-            variant={isPaid ? 'success' : isPending || isOverdue ? 'danger' : 'warning'}
+            label={st.replace('_', ' ')}
+            variant={isPaid ? 'success' : st === 'OVERDUE' || st === 'PENDING' ? 'danger' : 'warning'}
           />
         </View>
 
         <View style={styles.detailsRow}>
           <View style={{ flex: 1 }}>
             <Text style={styles.issuedText}>
-              Fine ID: {item.id?.slice(-8).toUpperCase()} &bull; Issued by {item.issued_by}
+              Fine ID: {item.id?.slice(-8).toUpperCase()} &bull; By {item.issued_by}
             </Text>
             <Text style={styles.issuedText}>
-              Issued: {item.issue_date?.substring(0, 10)} &bull; Due: {item.due_date?.substring(0, 10)}
+              Issued: {item.issue_date?.substring(0, 10) || '-'} &bull; Due: {item.due_date?.substring(0, 10) || '-'}
             </Text>
+            {paidAmt > 0 && (
+              <Text style={[styles.issuedText, { color: colors.success, fontWeight: '700' }]}>
+                Paid: ₹{paidAmt.toFixed(0)} &bull; Outstanding: ₹{outstanding.toFixed(0)}
+              </Text>
+            )}
           </View>
-          <Text style={styles.amount}>₹{Number(item.amount || 0).toFixed(0)}</Text>
+          <Text style={[styles.amount, isPaid && { color: colors.success }]}>
+            ₹{(isPaid ? Number(item.amount || 0) : outstanding).toFixed(0)}
+          </Text>
         </View>
 
-        {!isStaff && isPending ? (
+        {!isStaff && isPayable ? (
           <View style={styles.actionRow}>
             <TouchableOpacity onPress={() => handleDispute(item.id)} style={styles.disputeBtn}>
               <Text style={styles.disputeText}>Submit Dispute</Text>
             </TouchableOpacity>
 
             <Button
-              title="Pay Now"
+              title={`Pay ₹${outstanding.toFixed(0)}`}
               onPress={() => navigation.navigate('RazorpayCheckout', {
                 fineId: item.id,
-                amount: item.amount,
+                amount: outstanding,
                 title: item.category,
               })}
               style={styles.payBtn}
             />
           </View>
-        ) : isStaff && isPending && canCancel ? (
+        ) : isStaff && isPayable && canCancel ? (
           <TouchableOpacity onPress={() => handleCancelFine(item.id)} style={styles.cancelBtn}>
             <Text style={styles.cancelBtnText}>Cancel Fine</Text>
           </TouchableOpacity>
         ) : isPaid ? (
           <View style={styles.paidReceiptBox}>
-            <Text style={styles.paidText}>✓ Settled via Razorpay &bull; Paid on {item.paid_at?.substring(0, 10)}</Text>
+            <Text style={styles.paidText}>✓ Settled via Razorpay &bull; Paid on {item.paid_at?.substring(0, 10) || 'Verified'}</Text>
           </View>
         ) : null}
       </Card>
@@ -280,6 +293,17 @@ export const FinesScreen: React.FC = () => {
                   Total Fines Issued: {summary.total_fines || 0} &bull; Total Amount: ₹{summary.total_amount || 0}
                 </Text>
               )}
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }} contentContainerStyle={{ gap: 6, paddingHorizontal: 4 }}>
+                {['ALL', 'PENDING', 'OVERDUE', 'PAID'].map((st) => (
+                  <TouchableOpacity
+                    key={st}
+                    style={[styles.catChip, statusFilter === st && styles.catChipActive]}
+                    onPress={() => setStatusFilter(st)}
+                  >
+                    <Text style={[styles.catChipText, statusFilter === st && styles.catChipTextActive]}>{st}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
             </View>
           ) : undefined
         }

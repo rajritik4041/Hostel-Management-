@@ -68,12 +68,19 @@ class _FakeCollection:
                     if not any(d.get(sub_k) == sub_v for clause in v for sub_k, sub_v in clause.items()):
                         ok = False
                         break
+                elif isinstance(v, dict) and "$in" in v:
+                    if d.get(k) not in v["$in"]:
+                        ok = False
+                        break
                 elif d.get(k) != v:
                     ok = False
                     break
             if ok:
                 matched.append(d)
         return _FakeCursor(matched)
+
+    async def count_documents(self, query=None):
+        return len(self.find(query)._docs)
 
     async def insert_one(self, doc):
         from bson import ObjectId
@@ -125,6 +132,8 @@ class _FakeDB:
             },
         ])
         self.fines = _FakeCollection()
+        self.payments = _FakeCollection()
+        self.payment_orders = _FakeCollection()
         self.mess_menus = _FakeCollection()
         self.notices = _FakeCollection()
         self.notifications = _FakeCollection()
@@ -133,6 +142,10 @@ class _FakeDB:
         self.student_face_enrollments = _FakeCollection()
         self.rooms = _FakeCollection()
         self.hostels = _FakeCollection()
+        self.attendance_records = _FakeCollection()
+        self.attendance_sessions = _FakeCollection()
+        self.complaints = _FakeCollection()
+        self.leave_requests = _FakeCollection()
 
 
 def _make_face_b64(seed_offset: int = 0, blank: bool = False) -> str:
@@ -233,14 +246,48 @@ async def test_fines_mess_notices_and_rbac():
         assert r_fine.status_code == 201
         assert r_fine.json()["amount"] == 250
 
-        # Student sees fine and summary
+        # Student sees fine and summary and dashboard in sync
         r_list = await client.get("/api/v1/fines", headers={"Authorization": f"Bearer {student_token}"})
         assert r_list.status_code == 200
         assert len(r_list.json()) == 1
+        fine_id = r_list.json()[0]["id"]
+        assert r_list.json()[0]["outstanding_amount"] == 250
 
         r_sum = await client.get("/api/v1/fines/summary", headers={"Authorization": f"Bearer {student_token}"})
         assert r_sum.status_code == 200
         assert r_sum.json()["pending_amount"] == 250
+
+        r_dash = await client.get("/api/v1/dashboard/student", headers={"Authorization": f"Bearer {student_token}"})
+        assert r_dash.status_code == 200
+        assert r_dash.json()["pending_fine_amount_inr"] == 250
+
+        # Student creates Razorpay order & verifies payment -> fine becomes PAID & dashboard becomes 0
+        r_ord = await client.post(
+            "/api/v1/payments/create-order",
+            headers={"Authorization": f"Bearer {student_token}"},
+            json={"fine_id": fine_id},
+        )
+        assert r_ord.status_code == 200
+        order_id = r_ord.json()["order_id"]
+
+        r_ver = await client.post(
+            "/api/v1/payments/verify",
+            headers={"Authorization": f"Bearer {student_token}"},
+            json={
+                "fine_id": fine_id,
+                "razorpay_order_id": order_id,
+                "razorpay_payment_id": "pay_test_12345",
+                "razorpay_signature": "mock_valid_signature",
+            },
+        )
+        assert r_ver.status_code == 200
+
+        r_list_after = await client.get("/api/v1/fines", headers={"Authorization": f"Bearer {student_token}"})
+        assert r_list_after.json()[0]["status"] == "PAID"
+        assert r_list_after.json()[0]["outstanding_amount"] == 0
+
+        r_dash_after = await client.get("/api/v1/dashboard/student", headers={"Authorization": f"Bearer {student_token}"})
+        assert r_dash_after.json()["pending_fine_amount_inr"] == 0
 
         # Warden updates mess menu with evening_snacks; student blocked
         r_mess_forbid = await client.post(

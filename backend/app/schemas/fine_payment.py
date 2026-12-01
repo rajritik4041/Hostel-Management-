@@ -18,16 +18,18 @@ class FineResponse(BaseModel):
     student_id: str
     student_name: Optional[str] = None
     registration_number: Optional[str] = None
-    hostel_id: str
+    hostel_id: Optional[str] = None
     room_number: Optional[str] = None
-    category: str
-    description: str
+    category: str = "Other"
+    description: str = ""
     remarks: Optional[str] = None
     amount: float
-    issued_by: str
-    issue_date: datetime
-    due_date: datetime
-    status: str  # Pending, Partially Paid, Paid, Cancelled, Under Review
+    paid_amount: float = 0.0
+    outstanding_amount: float = 0.0
+    issued_by: Optional[str] = "Hostel Warden"
+    issue_date: Optional[datetime] = None
+    due_date: Optional[datetime] = None
+    status: str  # PENDING, PARTIALLY_PAID, PAID, OVERDUE, CANCELLED
     paid_at: Optional[datetime] = None
     payment_id: Optional[str] = None
 
