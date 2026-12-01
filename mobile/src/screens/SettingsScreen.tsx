@@ -47,7 +47,7 @@ export const SettingsScreen: React.FC = () => {
     // Test Auth service health (strip /auth if present to get origin health)
     try {
       const authOrigin = config.authBaseUrl.replace(/\/auth$/, '');
-      const authRes = await authApi.get('/health', { baseURL: authOrigin, timeout: 12000 });
+      const authRes = await authApi.get('/health', { baseURL: authOrigin, timeout: 60000 });
       setAuthHealth(authRes.data?.status || 'Online');
     } catch (e: any) {
       setAuthHealth('Offline / Error');
@@ -56,7 +56,7 @@ export const SettingsScreen: React.FC = () => {
     // Test FastAPI backend health
     try {
       const apiOrigin = config.apiBaseUrl.replace(/\/api\/v1$/, '');
-      const beRes = await mainApi.get('/health', { baseURL: apiOrigin, timeout: 12000 });
+      const beRes = await mainApi.get('/health', { baseURL: apiOrigin, timeout: 60000 });
       setBackendHealth(beRes.data?.status || 'Online');
     } catch (e: any) {
       setBackendHealth('Offline / Error');

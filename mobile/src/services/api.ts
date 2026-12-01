@@ -5,7 +5,7 @@ import { authStorage } from './authStorage';
 // Client for Node.js Auth & OTP microservice
 export const authApi = axios.create({
   baseURL: config.authBaseUrl,
-  timeout: 25000,
+  timeout: 60000,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -14,7 +14,7 @@ export const authApi = axios.create({
 // Client for FastAPI Main backend
 export const mainApi = axios.create({
   baseURL: config.apiBaseUrl,
-  timeout: 25000,
+  timeout: 60000,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -28,6 +28,27 @@ const attachTokenInterceptor = async (reqConfig: InternalAxiosRequestConfig) => 
   }
   return reqConfig;
 };
+
+// Render free tier sleeps. The first call often dies before a response (Axios "Network Error").
+const attachWakeRetry = (client: typeof authApi) => {
+  client.interceptors.response.use(
+    (response) => response,
+    async (error: AxiosError) => {
+      const reqConfig = error.config as InternalAxiosRequestConfig & { _wakeRetry?: boolean };
+      const status = error.response?.status;
+      const noResponse = !error.response && (error.code === 'ERR_NETWORK' || error.code === 'ECONNABORTED' || error.message === 'Network Error');
+      const waking = status === 502 || status === 503 || status === 504;
+      if (reqConfig && !reqConfig._wakeRetry && (noResponse || waking)) {
+        reqConfig._wakeRetry = true;
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        return client(reqConfig);
+      }
+      return Promise.reject(error);
+    }
+  );
+};
+
+attachWakeRetry(authApi);
 
 authApi.interceptors.request.use(
   async (reqConfig) => {
@@ -58,6 +79,8 @@ const processQueue = (error: any, token: string | null = null) => {
   });
   failedQueue = [];
 };
+
+attachWakeRetry(mainApi);
 
 mainApi.interceptors.response.use(
   (response) => response,

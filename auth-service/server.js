@@ -12,9 +12,12 @@ const app = express();
 app.set('trust proxy', 1);
 
 // Security Middleware
-app.use(helmet());
+app.use(helmet({
+  // Default same-origin policy blocks the mobile web client from reading JSON.
+  crossOriginResourcePolicy: { policy: 'cross-origin' },
+}));
 app.use(cors({
-  origin: '*', // In production, restrict to allowed mobile/web domains
+  origin: '*',
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization']
 }));
@@ -53,7 +56,7 @@ app.use((err, req, res, next) => {
 // Start Server
 async function startServer() {
   await connectDB();
-  const server = app.listen(config.port, () => {
+  const server = app.listen(config.port, '0.0.0.0', () => {
     console.log(`[AuthService] Listening on port ${config.port}`);
     console.log(`[AuthService] Health check: http://localhost:${config.port}/health`);
   });

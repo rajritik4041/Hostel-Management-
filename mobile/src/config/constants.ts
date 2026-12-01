@@ -1,6 +1,8 @@
-// Production Server Endpoints
-export const PRODUCTION_AUTH_URL = 'https://api.billnest.space/auth';
-export const PRODUCTION_API_URL = 'https://hostel-management-ahtd.onrender.com/api/v1';
+// Both APIs are on the Render service that is actually online.
+// api.billnest.space has no DNS record, so login failed with "Network Error".
+export const PRODUCTION_API_ORIGIN = 'https://hostel-management-ahtd.onrender.com';
+export const PRODUCTION_AUTH_URL = `${PRODUCTION_API_ORIGIN}/auth`;
+export const PRODUCTION_API_URL = `${PRODUCTION_API_ORIGIN}/api/v1`;
 
 export const config = {
   appName: 'HostelOS',

@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     JWT_SECRET_KEY: str = "hostelos-super-secret-jwt-signing-key-min-32-chars-long-2026"
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
+    JWT_REFRESH_TOKEN_EXPIRE_DAYS: int = 7
     
     # Cloudinary
     CLOUDINARY_CLOUD_NAME: Optional[str] = None
@@ -45,7 +46,14 @@ class Settings(BaseSettings):
     FACE_VERIFICATION_ENABLED: bool = False
     FACE_ENROLLMENT_REQUIRED: bool = False
     
-    # CORS
+    # Email OTP (Resend). Login does not need this.
+    RESEND_API_KEY: Optional[str] = None
+    EMAIL_FROM: str = "HostelOS <onboarding@resend.dev>"
+    OTP_EXPIRY_SECONDS: int = 300
+    OTP_MAX_ATTEMPTS: int = 5
+    OTP_RESEND_COOLDOWN: int = 60
+
+    # CORS. Bearer tokens, not cookies — wildcard origin must not use credentials.
     BACKEND_CORS_ORIGINS: List[str] = ["*"]
 
 settings = Settings()

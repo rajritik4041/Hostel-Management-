@@ -36,6 +36,7 @@ from backend.app.api.notices import router as notices_router
 from backend.app.api.dashboard import router as dashboard_router
 from backend.app.api.staff import router as staff_router
 from backend.app.api.students import router as students_router
+from backend.app.api.auth import router as auth_router
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("hostelos.main")
@@ -56,10 +57,13 @@ app = FastAPI(
 )
 
 # CORS Middleware
+# allow_credentials=True with origin "*" is rejected by browsers and surfaces as Axios "Network Error".
+_cors_origins = settings.BACKEND_CORS_ORIGINS or ["*"]
+_allow_all = "*" in _cors_origins
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.BACKEND_CORS_ORIGINS,
-    allow_credentials=True,
+    allow_origins=["*"] if _allow_all else _cors_origins,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -93,6 +97,9 @@ async def root():
         "documentation": "/docs",
         "health": "/health"
     }
+
+# Auth lives on this same host. The old auth domain (api.billnest.space) has no DNS record.
+app.include_router(auth_router)
 
 # Mount API v1 Routers
 api_v1_prefix = settings.API_V1_STR
