@@ -1,7 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, Alert, ActivityIndicator, TouchableOpacity, Image } from 'react-native';
+import {
+  View, Text, StyleSheet, ScrollView, Alert, ActivityIndicator, TouchableOpacity, Image, PermissionsAndroid, Platform
+} from 'react-native';
 import { useRoute, useNavigation, RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { launchCamera } from 'react-native-image-picker';
+import Geolocation from '@react-native-community/geolocation';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RootStackParamList } from '../types';
 import { mainApi } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
@@ -17,6 +22,7 @@ export const AttendanceScannerScreen: React.FC = () => {
   const route = useRoute<ScannerRouteProp>();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { user } = useAuth();
+  const insets = useSafeAreaInsets();
   const hostelId = route.params.hostelId;
 
   const [activeSession, setActiveSession] = useState<any>(null);
@@ -25,21 +31,21 @@ export const AttendanceScannerScreen: React.FC = () => {
   const [sessionEndTime, setSessionEndTime] = useState('22:30');
   
   // Live GPS Coordinates
-  const [gpsLatitude, setGpsLatitude] = useState(28.5450);
-  const [gpsLongitude, setGpsLongitude] = useState(77.1920);
-  const [gpsAccuracy, setGpsAccuracy] = useState(12.5); // meters
+  const [gpsLatitude, setGpsLatitude] = useState<number | null>(null);
+  const [gpsLongitude, setGpsLongitude] = useState<number | null>(null);
+  const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null);
   const [locVerifying, setLocVerifying] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [locationStatus, setLocationStatus] = useState<any>(null);
 
-  // Live Face Capture State
-  const defaultSelfie = user?.profile_photo_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80';
-  const [capturedSelfie, setCapturedSelfie] = useState<string>(defaultSelfie);
+  // Live Face Capture State (no stock/default placeholder allowed)
+  const [capturedSelfie, setCapturedSelfie] = useState<string | null>(null);
+  const [capturedAt, setCapturedAt] = useState<string | null>(null);
   const [faceAngleStatus, setFaceAngleStatus] = useState<'Ready' | 'Captured' | 'Verifying'>('Ready');
 
   useEffect(() => {
     fetchActiveSession();
-    verifyLocation();
+    fetchLiveGPS();
   }, [hostelId]);
 
   const fetchActiveSession = async () => {
@@ -71,14 +77,18 @@ export const AttendanceScannerScreen: React.FC = () => {
     }
   };
 
-  const verifyLocation = async () => {
+  const verifyLocation = async (lat?: number, lon?: number, acc?: number) => {
+    const useLat = lat ?? gpsLatitude;
+    const useLon = lon ?? gpsLongitude;
+    const useAcc = acc ?? gpsAccuracy ?? 15.0;
+    if (useLat === null || useLon === null) return;
     setLocVerifying(true);
     try {
       const res = await mainApi.post('/attendance/verify-location', {
         hostel_id: hostelId,
-        latitude: gpsLatitude,
-        longitude: gpsLongitude,
-        accuracy: gpsAccuracy,
+        latitude: useLat,
+        longitude: useLon,
+        accuracy: useAcc,
       });
       setLocationStatus(res.data);
     } catch (e: any) {
@@ -88,19 +98,80 @@ export const AttendanceScannerScreen: React.FC = () => {
     }
   };
 
-  const handleSimulateGPS = (lat: number, lon: number, acc: number) => {
-    setGpsLatitude(lat);
-    setGpsLongitude(lon);
-    setGpsAccuracy(acc);
-    setTimeout(verifyLocation, 100);
+  const fetchLiveGPS = async () => {
+    setLocVerifying(true);
+    try {
+      if (Platform.OS === 'android') {
+        const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION, {
+          title: 'Location Permission',
+          message: 'HostelOS needs your GPS location to verify you are inside the hostel geofence.',
+          buttonPositive: 'Allow',
+          buttonNegative: 'Cancel',
+        });
+        if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
+          setLocVerifying(false);
+          setLocationStatus({ is_inside: false, message: 'Location permission denied. Enable GPS permission to mark attendance.' });
+          return;
+        }
+      }
+      Geolocation.getCurrentPosition(
+        (pos) => {
+          const { latitude, longitude, accuracy } = pos.coords;
+          setGpsLatitude(latitude);
+          setGpsLongitude(longitude);
+          setGpsAccuracy(accuracy);
+          verifyLocation(latitude, longitude, accuracy);
+        },
+        (err) => {
+          setLocVerifying(false);
+          setLocationStatus({ is_inside: false, message: `GPS unavailable (${err.message}). Step outdoors or enable High Accuracy GPS.` });
+        },
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 }
+      );
+    } catch (e) {
+      setLocVerifying(false);
+    }
   };
 
-  const handleCaptureNewSelfie = () => {
-    const randomSeed = Math.floor(Math.random() * 1000);
-    const newSelfie = `https://picsum.photos/seed/selfie${randomSeed}/400/400`;
-    setCapturedSelfie(newSelfie);
-    setFaceAngleStatus('Captured');
-    Alert.alert('Live Face Captured', 'Selfie captured with dynamic biometric lighting check.');
+  const handleCaptureNewSelfie = async () => {
+    try {
+      if (Platform.OS === 'android') {
+        const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.CAMERA, {
+          title: 'Camera Permission',
+          message: 'HostelOS needs front camera access to capture your live attendance selfie.',
+          buttonPositive: 'Allow',
+          buttonNegative: 'Cancel',
+        });
+        if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
+          Alert.alert('Camera Permission Denied', 'Front camera access is required for live face attendance.');
+          return;
+        }
+      }
+
+      const res = await launchCamera({
+        mediaType: 'photo',
+        cameraType: 'front',
+        includeBase64: true,
+        quality: 0.7,
+        maxWidth: 640,
+        maxHeight: 640,
+      });
+      if (res.didCancel) return;
+      if (res.errorCode) {
+        Alert.alert('Camera Error', res.errorMessage || res.errorCode);
+        return;
+      }
+      const asset = res.assets?.[0];
+      if (!asset?.base64) {
+        Alert.alert('Capture Error', 'Could not read live selfie image. Please try again.');
+        return;
+      }
+      setCapturedSelfie(`data:image/jpeg;base64,${asset.base64}`);
+      setCapturedAt(new Date().toISOString());
+      setFaceAngleStatus('Captured');
+    } catch (e: any) {
+      Alert.alert('Camera Error', e?.message || 'Failed to open front camera.');
+    }
   };
 
   const handleMarkAttendance = async () => {
@@ -117,7 +188,7 @@ export const AttendanceScannerScreen: React.FC = () => {
       return;
     }
 
-    if (!locationStatus?.is_inside) {
+    if (!locationStatus?.is_inside || gpsLatitude === null || gpsLongitude === null) {
       Alert.alert(
         'Outside Hostel Boundary',
         'You must be physically present inside the 4-point hostel perimeter boundary to mark attendance.'
@@ -125,21 +196,32 @@ export const AttendanceScannerScreen: React.FC = () => {
       return;
     }
 
+    if (!capturedSelfie) {
+      Alert.alert(
+        'Live Selfie Required',
+        'Please tap "Snap Fresh Live Selfie" to capture your live front-camera photo before marking attendance.'
+      );
+      return;
+    }
+
     setSubmitting(true);
+    setFaceAngleStatus('Verifying');
     try {
       const res = await mainApi.post('/attendance/mark', {
         session_id: activeSession.id,
         hostel_id: hostelId,
         latitude: gpsLatitude,
         longitude: gpsLongitude,
-        accuracy: gpsAccuracy,
+        accuracy: gpsAccuracy || 15.0,
         face_image: capturedSelfie,
+        capture_source: 'live_camera',
+        captured_at: capturedAt || new Date().toISOString(),
         face_verified: true,
       });
 
       Alert.alert(
         'Attendance Verified & Marked! 🎉',
-        `Student: ${user?.full_name || 'Enrolled Student'}\nStatus: ${res.data.status.toUpperCase()}\nMethod: Face Biometrics + 4-Point GPS Geofence\nHostel: ${hostelId}`,
+        `Student: ${user?.full_name || 'Enrolled Student'}\nStatus: ${res.data.status.toUpperCase()}\nMethod: Live Face Match + 4-Point GPS Geofence\nHostel: ${hostelId}`,
         [
           {
             text: 'View Roll Call History',
@@ -148,8 +230,9 @@ export const AttendanceScannerScreen: React.FC = () => {
         ]
       );
     } catch (e: any) {
-      const detail = e.response?.data?.detail || 'Failed to mark attendance. Ensure you are within the time window and hostel perimeter.';
-      Alert.alert('Attendance Submission Failed', detail);
+      setFaceAngleStatus('Captured');
+      const detail = e.response?.data?.detail || 'Failed to mark attendance. Ensure face matches your registered photos and you are within the hostel perimeter.';
+      Alert.alert('Attendance Verification Failed', detail);
     } finally {
       setSubmitting(false);
     }
@@ -163,7 +246,7 @@ export const AttendanceScannerScreen: React.FC = () => {
         onBack={() => navigation.goBack()}
       />
 
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 20) + 32 }]}>
         {/* 1. ADMIN FIXED TIME WINDOW CARD */}
         <Card style={styles.windowCard}>
           <View style={styles.windowHeader}>
@@ -205,24 +288,15 @@ export const AttendanceScannerScreen: React.FC = () => {
 
           <View style={styles.gpsTelemetry}>
             <Text style={styles.telemetryText}>
-              GPS: {gpsLatitude.toFixed(4)}, {gpsLongitude.toFixed(4)} &bull; Accuracy: &plusmn;{gpsAccuracy}m
+              {gpsLatitude !== null && gpsLongitude !== null
+                ? `GPS: ${gpsLatitude.toFixed(5)}, ${gpsLongitude.toFixed(5)} • Accuracy: ±${(gpsAccuracy || 0).toFixed(1)}m`
+                : 'Fetching live GPS coordinates...'}
             </Text>
           </View>
 
-          {/* Quick Location Simulator for Testing */}
           <View style={styles.simRow}>
-            <Text style={styles.simLabel}>Test GPS:</Text>
-            <TouchableOpacity
-              style={styles.simBtn}
-              onPress={() => handleSimulateGPS(28.5450, 77.1920, 10.0)}
-            >
-              <Text style={styles.simBtnText}>Inside Hostel</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.simBtn}
-              onPress={() => handleSimulateGPS(28.5600, 77.2100, 15.0)}
-            >
-              <Text style={styles.simBtnText}>Off-Campus</Text>
+            <TouchableOpacity style={styles.simBtn} onPress={fetchLiveGPS}>
+              <Text style={styles.simBtnText}>📍 Refresh Live GPS</Text>
             </TouchableOpacity>
           </View>
         </Card>
@@ -232,22 +306,33 @@ export const AttendanceScannerScreen: React.FC = () => {
           <View style={styles.faceHeader}>
             <Text style={styles.faceTitle}>Live Face Verification</Text>
             <View style={styles.enrolledBadge}>
-              <Text style={styles.enrolledBadgeText}>Verified with 6 Enrolled Photos</Text>
+              <Text style={styles.enrolledBadgeText}>
+                {capturedSelfie ? 'Live Selfie Ready ✓' : 'Camera Required'}
+              </Text>
             </View>
           </View>
           <Text style={styles.faceNotice}>
-            Align your face inside the circle. The camera verifies your live selfie against the reference images saved during registration.
+            Align your face inside the circle. Your live front-camera selfie will be compared against your 6 registered reference photos.
           </Text>
 
           <View style={styles.faceFrameContainer}>
             <View style={styles.faceFrame}>
-              <Image source={{ uri: capturedSelfie }} style={styles.facePreview} />
+              {capturedSelfie ? (
+                <Image source={{ uri: capturedSelfie }} style={styles.facePreview} />
+              ) : (
+                <View style={[styles.facePreview, { justifyContent: 'center', alignItems: 'center', backgroundColor: '#0F172A' }]}>
+                  <Text style={{ fontSize: 36 }}>🤳</Text>
+                  <Text style={{ color: '#94A3B8', fontSize: 11, marginTop: 4 }}>No live selfie yet</Text>
+                </View>
+              )}
               <View style={styles.faceGuideRing} />
             </View>
           </View>
 
           <TouchableOpacity style={styles.retakeBtn} onPress={handleCaptureNewSelfie}>
-            <Text style={styles.retakeBtnText}>📷 Snap Fresh Live Selfie</Text>
+            <Text style={styles.retakeBtnText}>
+              {capturedSelfie ? '📷 Retake Fresh Live Selfie' : '📷 Snap Fresh Live Selfie'}
+            </Text>
           </TouchableOpacity>
         </Card>
 
@@ -257,7 +342,7 @@ export const AttendanceScannerScreen: React.FC = () => {
             title={submitting ? 'Verifying Face & Geofence...' : 'Verify Face & Mark Attendance'}
             onPress={handleMarkAttendance}
             loading={submitting}
-            disabled={!locationStatus?.is_inside || !isWindowOpen}
+            disabled={!locationStatus?.is_inside || !isWindowOpen || !capturedSelfie}
             style={styles.submitBtn}
           />
 

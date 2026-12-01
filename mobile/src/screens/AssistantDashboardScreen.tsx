@@ -128,6 +128,48 @@ export const AssistantDashboardScreen: React.FC = () => {
 
           <TouchableOpacity
             style={styles.menuRow}
+            onPress={() => navigation.navigate('FinesList')}
+          >
+            <Text style={styles.menuIcon}>💳</Text>
+            <View style={styles.menuText}>
+              <Text style={styles.menuTitle}>Fine Management</Text>
+              <Text style={styles.menuDesc}>Impose fines and view hostel payment status</Text>
+            </View>
+            <Text style={styles.arrow}>›</Text>
+          </TouchableOpacity>
+
+          <View style={styles.divider} />
+
+          <TouchableOpacity
+            style={styles.menuRow}
+            onPress={() => navigation.navigate('NotificationCenter')}
+          >
+            <Text style={styles.menuIcon}>📢</Text>
+            <View style={styles.menuText}>
+              <Text style={styles.menuTitle}>Hostel Notices & Circulars</Text>
+              <Text style={styles.menuDesc}>Create and publish hostel notices</Text>
+            </View>
+            <Text style={styles.arrow}>›</Text>
+          </TouchableOpacity>
+
+          <View style={styles.divider} />
+
+          <TouchableOpacity
+            style={styles.menuRow}
+            onPress={() => navigation.navigate('MessMenu', { hostelId })}
+          >
+            <Text style={styles.menuIcon}>🍲</Text>
+            <View style={styles.menuText}>
+              <Text style={styles.menuTitle}>Mess Menu</Text>
+              <Text style={styles.menuDesc}>View or update hostel weekly mess schedule</Text>
+            </View>
+            <Text style={styles.arrow}>›</Text>
+          </TouchableOpacity>
+
+          <View style={styles.divider} />
+
+          <TouchableOpacity
+            style={styles.menuRow}
             onPress={() => navigation.navigate('ComplaintsList')}
           >
             <Text style={styles.menuIcon}>🔧</Text>
@@ -149,7 +191,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   content: {
-    paddingBottom: 24,
+    paddingBottom: 56,
     paddingTop: 8,
   },
   badgeRow: {

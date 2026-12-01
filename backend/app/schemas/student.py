@@ -2,6 +2,11 @@ from typing import Optional, List
 from datetime import datetime
 from pydantic import BaseModel, Field
 
+class FaceReferenceItem(BaseModel):
+    type: str = Field(..., example="front")  # front, left, right, up, down, natural
+    secureUrl: str
+    publicId: Optional[str] = None
+
 class StudentCreate(BaseModel):
     full_name: str = Field(..., min_length=2)
     registration_number: str = Field(..., min_length=2)
@@ -21,6 +26,7 @@ class StudentCreate(BaseModel):
     admission_date: Optional[str] = None
     biometric_consent: bool = False
     face_reference_photos: List[str] = [] # Up to 6 reference photos
+    face_references: List[FaceReferenceItem] = [] # Structured 6-angle Cloudinary references
 
 class StudentUpdate(BaseModel):
     full_name: Optional[str] = None

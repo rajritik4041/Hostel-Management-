@@ -35,6 +35,8 @@ async def create_notice(
 ):
     db = get_database()
     doc = payload.model_dump()
+    if current_user.get("role") in ("warden", "assistant_warden") and not doc.get("hostel_id"):
+        doc["hostel_id"] = current_user.get("hostel_id")
     doc["author_name"] = current_user.get("full_name") or "Hostel Admin"
     doc["author_role"] = current_user.get("role") or "admin"
     doc["created_at"] = datetime.utcnow()

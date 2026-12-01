@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 from bson import ObjectId
 
 from backend.app.core.database import get_database
-from backend.app.core.security import get_current_user, require_roles
+from backend.app.core.security import get_current_user, require_roles, verify_hostel_access
 from backend.app.schemas.mess_notice import MessMenuCreate, MessMenuResponse
 
 router = APIRouter(prefix="/mess", tags=["Mess Management"])
@@ -30,6 +30,7 @@ async def get_mess_menu(hostel_id: str, current_user: dict = Depends(get_current
                     "day": d,
                     "breakfast": {"items": ["Idli & Sambar", "Tea / Coffee", "Boiled Egg / Banana"], "timings": "07:30 - 09:30"},
                     "lunch": {"items": ["Steamed Rice", "Dal Tadka", "Seasonal Vegetable", "Curd", "Roti"], "timings": "12:30 - 14:30"},
+                    "evening_snacks": {"items": ["Samosa", "Tea / Coffee"], "timings": "16:30 - 17:30"},
                     "dinner": {"items": ["Paneer Butter Masala", "Jeera Rice", "Chapati", "Gulab Jamun"], "timings": "19:30 - 21:30"},
                     "special_item": "Sunday Special Biryani" if d == "Sunday" else None
                 }
@@ -45,8 +46,13 @@ async def get_mess_menu(hostel_id: str, current_user: dict = Depends(get_current
 @router.post("", response_model=MessMenuResponse)
 async def update_mess_menu(
     payload: MessMenuCreate,
-    current_user: dict = Depends(require_roles(["super_admin", "warden"]))
+    current_user: dict = Depends(require_roles(["super_admin", "warden", "assistant_warden"]))
 ):
+    if current_user.get("role") == "assistant_warden":
+        perms = current_user.get("permissions", [])
+        if "manage_mess" not in perms and "*" not in perms:
+            raise HTTPException(status_code=403, detail="Assistant Warden does not have 'manage_mess' permission.")
+    verify_hostel_access(current_user, payload.hostel_id)
     db = get_database()
     doc = payload.model_dump()
     doc["updated_at"] = datetime.utcnow()

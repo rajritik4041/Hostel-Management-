@@ -10,6 +10,7 @@ class DailyMenu(BaseModel):
     day: str = Field(..., example="Monday")  # Monday .. Sunday
     breakfast: MessMeal
     lunch: MessMeal
+    evening_snacks: Optional[MessMeal] = None
     dinner: MessMeal
     special_item: Optional[str] = None
 

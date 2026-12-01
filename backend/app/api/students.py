@@ -108,11 +108,31 @@ async def create_student(
     if existing:
         raise HTTPException(status_code=409, detail="A student with this email already exists.")
 
-    if payload.face_reference_photos and not payload.biometric_consent:
+    if payload.face_references and not payload.face_reference_photos:
+        photos_list = [r.secureUrl for r in payload.face_references]
+        structured_refs = [r.model_dump() for r in payload.face_references]
+    else:
+        photos_list = payload.face_reference_photos or []
+        angle_names = ["front", "left", "right", "up", "down", "natural"]
+        structured_refs = [
+            payload.face_references[idx].model_dump() if idx < len(payload.face_references)
+            else {"type": angle_names[idx] if idx < 6 else f"angle_{idx+1}", "secureUrl": url, "publicId": None}
+            for idx, url in enumerate(photos_list)
+        ]
+
+    if photos_list and not payload.biometric_consent:
         raise HTTPException(status_code=400, detail="Biometric consent is required before collecting face reference photos.")
 
-    if payload.face_reference_photos and len(payload.face_reference_photos) != 6:
+    if photos_list and len(photos_list) != 6:
         raise HTTPException(status_code=400, detail="Exactly 6 face reference photos are required when enrolling biometrics.")
+
+    for url in photos_list:
+        lower_url = (url or "").lower()
+        if "unsplash.com" in lower_url or "picsum.photos" in lower_url:
+            raise HTTPException(
+                status_code=400,
+                detail="Stock or placeholder photos (unsplash/picsum) are not allowed. Capture or upload real student photos."
+            )
 
     # Check room availability if room_number is provided
     target_room = None
@@ -130,7 +150,7 @@ async def create_student(
     while await db.users.find_one({"student_id": student_id}):
         student_id = _generate_student_id()
 
-    photos = payload.face_reference_photos or []
+    photos = photos_list
     profile_photo = photos[0] if photos else None
 
     student_doc = {
@@ -154,6 +174,7 @@ async def create_student(
         "admission_date": payload.admission_date or datetime.utcnow().strftime("%Y-%m-%d"),
         "profile_photo_url": profile_photo,
         "face_reference_photos": photos,
+        "faceReferences": structured_refs,
         "biometric_consent": payload.biometric_consent,
         "approval_status": "approved",
         "is_active": True,

@@ -78,6 +78,27 @@ async def enroll_six_reference_photos(
         {"$set": doc},
         upsert=True
     )
+
+    urls = [p.secure_url for p in payload.reference_photos]
+    await db.users.update_one(
+        {"_id": ObjectId(student_id)},
+        {
+            "$set": {
+                "profile_photo_url": urls[0] if urls else None,
+                "face_reference_photos": urls,
+                "faceReferences": [
+                    {
+                        "type": p.angle,
+                        "secureUrl": p.secure_url,
+                        "publicId": p.cloudinary_public_id,
+                    }
+                    for p in payload.reference_photos
+                ],
+                "biometric_consent": True,
+                "updated_at": datetime.utcnow(),
+            }
+        },
+    )
     
     return {
         "success": True,

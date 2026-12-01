@@ -225,6 +225,30 @@ export const WardenDashboardScreen: React.FC = () => {
 
           <TouchableOpacity
             style={styles.toolItem}
+            onPress={() => navigation.navigate('FinesList')}
+          >
+            <Text style={styles.toolIcon}>💳</Text>
+            <View style={styles.toolText}>
+              <Text style={styles.toolTitle}>Fine Management & Dues</Text>
+              <Text style={styles.toolDesc}>Impose student fines, track payments & overdue dues</Text>
+            </View>
+            <Text style={styles.arrow}>›</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.toolItem}
+            onPress={() => navigation.navigate('NotificationCenter')}
+          >
+            <Text style={styles.toolIcon}>📢</Text>
+            <View style={styles.toolText}>
+              <Text style={styles.toolTitle}>Hostel Notices & Circulars</Text>
+              <Text style={styles.toolDesc}>Publish notices & announcements for hostel students</Text>
+            </View>
+            <Text style={styles.arrow}>›</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.toolItem}
             onPress={() => navigation.navigate('MessMenu', { hostelId })}
           >
             <Text style={styles.toolIcon}>🍲</Text>
@@ -246,7 +270,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   content: {
-    paddingBottom: 24,
+    paddingBottom: 56,
   },
   sessionCard: {
     marginTop: 12,

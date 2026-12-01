@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 from bson import ObjectId
 
 from backend.app.core.database import get_database
-from backend.app.core.security import get_current_user, require_roles
+from backend.app.core.security import get_current_user, require_roles, verify_hostel_access
 from backend.app.schemas.fine_payment import FineCreate, FineResponse
 
 router = APIRouter(prefix="/fines", tags=["Fines & Penalties"])
@@ -22,20 +22,40 @@ async def create_fine(
     current_user: dict = Depends(require_roles(["super_admin", "warden", "assistant_warden"]))
 ):
     db = get_database()
-    
+    verify_hostel_access(current_user, payload.hostel_id)
+
     # Verify student
-    student = await db.users.find_one({"_id": ObjectId(payload.student_id)})
-    student_name = student.get("full_name") if student else "Student"
-    
+    try:
+        student = await db.users.find_one({"_id": ObjectId(payload.student_id), "role": "student"})
+    except Exception:
+        student = None
+    if not student:
+        raise HTTPException(status_code=404, detail="Target student not found.")
+
     doc = payload.model_dump()
-    doc["student_name"] = student_name
+    doc["student_name"] = student.get("full_name") or "Student"
+    doc["registration_number"] = student.get("registration_number")
+    doc["hostel_id"] = student.get("hostel_id") or payload.hostel_id
+    doc["room_number"] = payload.room_number or student.get("room_number")
     doc["issued_by"] = current_user.get("full_name") or "Hostel Warden"
-    doc["issue_date"] = datetime.utcnow()
+    doc["issued_by_id"] = str(current_user.get("id"))
+    doc["issue_date"] = payload.issue_date or datetime.utcnow()
     doc["status"] = "Pending"
     doc["created_at"] = datetime.utcnow()
     
     res = await db.fines.insert_one(doc)
     doc["id"] = str(res.inserted_id)
+
+    await db.audit_logs.insert_one({
+        "action": "fine_issued",
+        "fine_id": doc["id"],
+        "student_id": payload.student_id,
+        "amount": payload.amount,
+        "category": payload.category,
+        "actor_id": str(current_user.get("id")),
+        "actor_name": current_user.get("full_name"),
+        "timestamp": datetime.utcnow()
+    })
     
     # Create notification for student
     await db.notifications.insert_one({
@@ -49,6 +69,51 @@ async def create_fine(
     
     return FineResponse(**doc)
 
+@router.get("/summary")
+async def get_fines_summary(
+    hostel_id: Optional[str] = None,
+    current_user: dict = Depends(get_current_user)
+):
+    db = get_database()
+    query: dict = {}
+    role = current_user.get("role")
+    if role == "student":
+        query["student_id"] = str(current_user["id"])
+    elif role in ("warden", "assistant_warden") and current_user.get("hostel_id"):
+        query["hostel_id"] = current_user.get("hostel_id")
+    elif hostel_id:
+        query["hostel_id"] = hostel_id
+
+    now = datetime.utcnow()
+    total_fines = 0
+    total_amount = 0.0
+    paid_amount = 0.0
+    pending_amount = 0.0
+    overdue_amount = 0.0
+
+    cursor = db.fines.find(query)
+    async for f in cursor:
+        if f.get("status") == "Cancelled":
+            continue
+        amt = float(f.get("amount", 0) or 0)
+        total_fines += 1
+        total_amount += amt
+        if f.get("status") == "Paid":
+            paid_amount += amt
+        else:
+            pending_amount += amt
+            due = f.get("due_date")
+            if isinstance(due, datetime) and due < now:
+                overdue_amount += amt
+
+    return {
+        "total_fines": total_fines,
+        "total_amount": round(total_amount, 2),
+        "paid_amount": round(paid_amount, 2),
+        "pending_amount": round(pending_amount, 2),
+        "overdue_amount": round(overdue_amount, 2),
+    }
+
 @router.get("", response_model=List[FineResponse])
 async def list_fines(
     hostel_id: Optional[str] = None,
@@ -60,7 +125,7 @@ async def list_fines(
     
     if current_user.get("role") == "student":
         query["student_id"] = str(current_user["id"])
-    elif current_user.get("role") == "warden" and current_user.get("hostel_id"):
+    elif current_user.get("role") in ("warden", "assistant_warden") and current_user.get("hostel_id"):
         query["hostel_id"] = current_user.get("hostel_id")
     elif hostel_id:
         query["hostel_id"] = hostel_id

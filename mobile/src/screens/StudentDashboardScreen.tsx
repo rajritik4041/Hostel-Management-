@@ -164,7 +164,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   content: {
-    paddingBottom: 24,
+    paddingBottom: 56,
   },
   profileCard: {
     marginTop: 12,

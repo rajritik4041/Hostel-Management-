@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, PermissionsAndroid, Platform, Image } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { launchCamera } from 'react-native-image-picker';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RootStackParamList } from '../types';
 import { useAuth } from '../contexts/AuthContext';
 import { mainApi } from '../services/api';
@@ -23,11 +25,10 @@ const ANGLES = [
 export const FaceEnrollmentScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { user } = useAuth();
+  const insets = useSafeAreaInsets();
 
   const [consentGranted, setConsentGranted] = useState(true);
-  const [capturedAngles, setCapturedAngles] = useState<Record<number, boolean>>({
-    1: false, 2: false, 3: false, 4: false, 5: false, 6: false
-  });
+  const [capturedAssets, setCapturedAssets] = useState<Record<number, { secure_url: string; public_id: string }>>({});
   const [enrolled, setEnrolled] = useState(false);
   const [loading, setLoading] = useState(false);
 
@@ -41,43 +42,71 @@ export const FaceEnrollmentScreen: React.FC = () => {
       const res = await mainApi.get(`/biometrics/status/${user.id}`);
       if (res.data?.enrolled) {
         setEnrolled(true);
-        setCapturedAngles({ 1: true, 2: true, 3: true, 4: true, 5: true, 6: true });
       }
     } catch (e) {
       console.warn('Error checking biometric status:', e);
     }
   };
 
-  const handleCaptureAngle = (idx: number) => {
-    setCapturedAngles((prev) => ({ ...prev, [idx]: true }));
-    Alert.alert('Angle Captured', `Reference sample ${idx} captured successfully.`);
-  };
-
-  const handleCaptureAllDemo = () => {
-    setCapturedAngles({ 1: true, 2: true, 3: true, 4: true, 5: true, 6: true });
+  const handleCaptureAngle = async (idx: number, angleName: string) => {
+    try {
+      if (Platform.OS === 'android') {
+        const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.CAMERA);
+        if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
+          Alert.alert('Permission Denied', 'Camera access is required to capture your face.');
+          return;
+        }
+      }
+      const res = await launchCamera({
+        mediaType: 'photo',
+        cameraType: 'front',
+        includeBase64: true,
+        quality: 0.7,
+        maxWidth: 640,
+        maxHeight: 640,
+      });
+      if (res.didCancel) return;
+      const asset = res.assets?.[0];
+      if (!asset?.base64) {
+        Alert.alert('Capture Error', 'Could not read captured image.');
+        return;
+      }
+      setLoading(true);
+      const upRes = await mainApi.post('/upload/image', {
+        image_base64: asset.base64,
+        folder: 'HostelOS/face-enrollment',
+        angle: angleName,
+        student_id: user?.student_id || user?.id,
+      });
+      setCapturedAssets((prev) => ({
+        ...prev,
+        [idx]: { secure_url: upRes.data.secure_url, public_id: upRes.data.public_id },
+      }));
+    } catch (e: any) {
+      Alert.alert('Upload Failed', e.response?.data?.detail || 'Could not upload face photo.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleSubmitEnrollment = async () => {
-    const allCaptured = Object.values(capturedAngles).every(Boolean);
+    if (!consentGranted) {
+      Alert.alert('Consent Required', 'Please grant biometric consent before enrolling.');
+      return;
+    }
+    const allCaptured = ANGLES.every((a) => Boolean(capturedAssets[a.index]?.secure_url));
     if (!allCaptured) {
-      Alert.alert('Incomplete Samples', 'Please capture all 6 reference angles.');
+      Alert.alert('Incomplete Samples', 'Please capture all 6 real camera angles.');
       return;
     }
 
     setLoading(true);
     try {
-      // 1. Request secure Cloudinary signature from backend
-      const sigRes = await mainApi.post('/upload/signature', {
-        folder: 'HostelOS/face-enrollment',
-        tags: `student_${user?.id}`,
-      });
-
-      // 2. Submit reference photos with secure Cloudinary asset IDs
       const photos = ANGLES.map((a) => ({
         photo_index: a.index,
         angle: a.angle,
-        cloudinary_public_id: `HostelOS/face-enrollment/ref_${user?.id}_${a.angle}`,
-        secure_url: `https://res.cloudinary.com/hostelos/image/upload/v1/HostelOS/face-enrollment/ref_${user?.id}_${a.angle}.jpg`,
+        cloudinary_public_id: capturedAssets[a.index].public_id || `HostelOS/face-enrollment/ref_${user?.id}_${a.angle}`,
+        secure_url: capturedAssets[a.index].secure_url,
       }));
 
       await mainApi.post('/biometrics/enroll-references', {
@@ -87,7 +116,7 @@ export const FaceEnrollmentScreen: React.FC = () => {
       setEnrolled(true);
       Alert.alert(
         'Enrollment Complete',
-        'Six reference photographs stored securely in authenticated Cloudinary private storage.'
+        'Six live reference photographs uploaded and linked to your Student ID.'
       );
     } catch (e: any) {
       Alert.alert('Enrollment Error', e.response?.data?.detail || 'Failed to submit biometric reference assets.');
@@ -106,7 +135,7 @@ export const FaceEnrollmentScreen: React.FC = () => {
           try {
             await mainApi.delete('/biometrics/delete');
             setEnrolled(false);
-            setCapturedAngles({ 1: false, 2: false, 3: false, 4: false, 5: false, 6: false });
+            setCapturedAssets({});
             Alert.alert('Deleted', 'Biometric assets deleted in accordance with data privacy guidelines.');
           } catch (e) {
             Alert.alert('Delete Failed');
@@ -120,7 +149,7 @@ export const FaceEnrollmentScreen: React.FC = () => {
     <View style={styles.container}>
       <Header title="Identity Verification" onBack={() => navigation.goBack()} />
 
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 20) + 28 }]}>
         {/* Consent & Purpose Card */}
         <Card>
           <View style={styles.consentHeader}>
@@ -150,16 +179,21 @@ export const FaceEnrollmentScreen: React.FC = () => {
 
         <View style={styles.anglesGrid}>
           {ANGLES.map((a) => {
-            const isDone = capturedAngles[a.index];
+            const asset = capturedAssets[a.index];
+            const isDone = Boolean(asset?.secure_url);
             return (
               <TouchableOpacity
                 key={a.index}
                 style={[styles.angleBox, isDone && styles.angleBoxDone]}
-                onPress={() => handleCaptureAngle(a.index)}
+                onPress={() => handleCaptureAngle(a.index, a.angle)}
               >
-                <Text style={styles.angleIcon}>{isDone ? '✅' : '📷'}</Text>
+                {isDone ? (
+                  <Image source={{ uri: asset.secure_url }} style={{ width: 52, height: 52, borderRadius: 26, marginBottom: 6 }} />
+                ) : (
+                  <Text style={styles.angleIcon}>📷</Text>
+                )}
                 <Text style={styles.angleLabel}>{a.label}</Text>
-                <Text style={styles.angleDesc}>{a.desc}</Text>
+                <Text style={styles.angleDesc}>{isDone ? 'Captured ✓ (Tap to retake)' : a.desc}</Text>
               </TouchableOpacity>
             );
           })}
@@ -167,19 +201,11 @@ export const FaceEnrollmentScreen: React.FC = () => {
 
         <View style={styles.btnArea}>
           {!enrolled ? (
-            <>
-              <Button
-                title="Capture All 6 Reference Angles (Demo)"
-                variant="outline"
-                onPress={handleCaptureAllDemo}
-                style={{ marginBottom: 8 }}
-              />
-              <Button
-                title="Save & Submit Enrollment"
-                onPress={handleSubmitEnrollment}
-                loading={loading}
-              />
-            </>
+            <Button
+              title="Save & Submit 6 Reference Photos"
+              onPress={handleSubmitEnrollment}
+              loading={loading}
+            />
           ) : (
             <Button
               title="Delete Biometric Reference Assets"

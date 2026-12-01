@@ -6,19 +6,23 @@ class FineCreate(BaseModel):
     student_id: str
     hostel_id: str
     room_number: Optional[str] = None
-    category: str = Field(..., example="Furniture Damage")  # Furniture Damage, Room Damage, Hostel Rule Violation, Late Return, Other
+    category: str = Field(..., example="Furniture Damage")
     description: str = Field(..., example="Broken study chair leg in Room 101")
     amount: float = Field(..., gt=0, example=500.0)
+    issue_date: Optional[datetime] = None
     due_date: datetime
+    remarks: Optional[str] = None
 
 class FineResponse(BaseModel):
     id: str
     student_id: str
     student_name: Optional[str] = None
+    registration_number: Optional[str] = None
     hostel_id: str
     room_number: Optional[str] = None
     category: str
     description: str
+    remarks: Optional[str] = None
     amount: float
     issued_by: str
     issue_date: datetime

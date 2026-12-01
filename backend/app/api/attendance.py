@@ -546,12 +546,24 @@ async def mark_student_attendance(
         if enrollment:
             face_refs = [p.get("secure_url") for p in enrollment.get("photos", [])] or enrollment.get("reference_photos", [])
 
+    face_score = None
+    liveness_method = "manual_fallback"
     if payload.manual_fallback:
         verification_method = "manual_fallback"
         verification_status = "pending_verification" if not payload.manual_verified_by else "verified"
     else:
+        from backend.app.utils.face_verify import verify_live_selfie_against_references
+        verified, face_score, verify_msg = await verify_live_selfie_against_references(
+            live_selfie=payload.face_image,
+            reference_urls=face_refs,
+            captured_at=payload.captured_at,
+            capture_source=payload.capture_source,
+        )
+        if not verified:
+            raise HTTPException(status_code=403, detail=verify_msg)
         verification_method = "face_geofence"
         verification_status = "verified"
+        liveness_method = "fresh_front_camera_quality_and_anti_replay"
 
     local_date_str = session.get("date") or ist_now.strftime("%Y-%m-%d")
 

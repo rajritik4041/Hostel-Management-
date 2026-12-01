@@ -167,13 +167,21 @@ exports.register = async (req, res) => {
  */
 exports.login = async (req, res) => {
   try {
-    const { email, password } = req.body;
-    if (!email || !password) {
-      return res.status(400).json({ success: false, message: 'Email and password are required' });
+    const { email, identifier, password } = req.body;
+    const rawId = (identifier || email || '').trim();
+    if (!rawId || !password) {
+      return res.status(400).json({ success: false, message: 'Email/Registration Number and password are required' });
     }
 
-    const cleanEmail = email.toLowerCase().trim();
-    const user = await User.findOne({ email: cleanEmail });
+    const cleanLower = rawId.toLowerCase();
+    const user = await User.findOne({
+      $or: [
+        { email: cleanLower },
+        { registration_number: { $regex: new RegExp(`^${rawId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') } },
+        { student_id: { $regex: new RegExp(`^${rawId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') } },
+        { staff_id: { $regex: new RegExp(`^${rawId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') } }
+      ]
+    });
 
     if (!user || user.is_deleted) {
       return res.status(401).json({ success: false, message: 'Invalid email or password' });

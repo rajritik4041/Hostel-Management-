@@ -60,7 +60,7 @@ export const SuperAdminDashboardScreen: React.FC = () => {
       />
 
       <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: 40 }]}
+        contentContainerStyle={[styles.content, { paddingBottom: 56 }]}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} />}
       >
         {/* Institutional Summary */}

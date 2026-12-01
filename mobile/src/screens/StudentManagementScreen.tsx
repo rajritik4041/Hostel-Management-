@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity, Modal,
-  ScrollView, Alert, RefreshControl, Image
+  ScrollView, Alert, RefreshControl, Image, PermissionsAndroid, Platform, ActivityIndicator
 } from 'react-native';
 import { useRoute, useNavigation, RouteProp } from '@react-navigation/native';
+import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RootStackParamList } from '../types';
 import { mainApi } from '../services/api';
 import { Header } from '../components/Header';
@@ -13,18 +15,36 @@ import { Button } from '../components/Button';
 import { Input } from '../components/Input';
 import { colors } from '../theme/colors';
 
-const DEFAULT_6_ANGLES = [
-  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=400&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?w=400&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=400&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=400&auto=format&fit=crop&q=80',
+const FACE_ANGLE_SLOTS = [
+  { type: 'front', label: '1. Front Face ★' },
+  { type: 'left', label: '2. Left Side' },
+  { type: 'right', label: '3. Right Side' },
+  { type: 'up', label: '4. Slightly Up' },
+  { type: 'down', label: '5. Slightly Down' },
+  { type: 'natural', label: '6. Natural / Light' },
 ];
+
+type PhotoSlot = {
+  type: string;
+  label: string;
+  secureUrl: string;
+  publicId: string;
+  uploading: boolean;
+};
+
+const createEmptySlots = (): PhotoSlot[] =>
+  FACE_ANGLE_SLOTS.map((s) => ({
+    type: s.type,
+    label: s.label,
+    secureUrl: '',
+    publicId: '',
+    uploading: false,
+  }));
 
 export const StudentManagementScreen: React.FC = () => {
   const route = useRoute<RouteProp<RootStackParamList, 'StudentManagement'>>();
   const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
   const initialHostel = route.params?.hostelId;
 
   const [students, setStudents] = useState<any[]>([]);
@@ -38,6 +58,8 @@ export const StudentManagementScreen: React.FC = () => {
   const [fullName, setFullName] = useState('');
   const [regNo, setRegNo] = useState('');
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [phone, setPhone] = useState('');
   const [course, setCourse] = useState('B.Tech');
   const [department, setDepartment] = useState('Computer Science');
@@ -49,7 +71,7 @@ export const StudentManagementScreen: React.FC = () => {
   const [guardianContact, setGuardianContact] = useState('');
   const [emergencyContact, setEmergencyContact] = useState('');
   const [biometricConsent, setBiometricConsent] = useState(true);
-  const [photos, setPhotos] = useState<string[]>(DEFAULT_6_ANGLES);
+  const [photoSlots, setPhotoSlots] = useState<PhotoSlot[]>(createEmptySlots);
   const [saving, setSaving] = useState(false);
 
   // Student Detail Modal
@@ -87,15 +109,86 @@ export const StudentManagementScreen: React.FC = () => {
     fetchStudents();
   }, [filterHostel]);
 
-  const handleCaptureSlot = (index: number, source: 'camera' | 'gallery') => {
-    const seed = `${source}_${Date.now()}_${index}`;
-    const updated = [...photos];
-    updated[index] = `https://picsum.photos/seed/${seed}/400/400`;
-    setPhotos(updated);
-    Alert.alert(
-      source === 'camera' ? 'Camera Captured' : 'Gallery Uploaded',
-      `Reference Slot #${index + 1} updated and quality-verified.`
-    );
+  const requestCameraPermission = async (): Promise<boolean> => {
+    if (Platform.OS !== 'android') return true;
+    const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.CAMERA, {
+      title: 'Camera Permission',
+      message: 'HostelOS needs camera access to capture student face reference photos.',
+      buttonPositive: 'Allow',
+      buttonNegative: 'Cancel',
+    });
+    return granted === PermissionsAndroid.RESULTS.GRANTED;
+  };
+
+  const handleCaptureSlot = async (index: number, source: 'camera' | 'gallery') => {
+    try {
+      if (source === 'camera') {
+        const ok = await requestCameraPermission();
+        if (!ok) {
+          Alert.alert('Permission Required', 'Camera permission is required to capture student photos.');
+          return;
+        }
+      }
+
+      const pickerRes =
+        source === 'camera'
+          ? await launchCamera({
+              mediaType: 'photo',
+              cameraType: 'front',
+              includeBase64: true,
+              quality: 0.7,
+              maxWidth: 640,
+              maxHeight: 640,
+            })
+          : await launchImageLibrary({
+              mediaType: 'photo',
+              includeBase64: true,
+              quality: 0.7,
+              maxWidth: 640,
+              maxHeight: 640,
+            });
+
+      if (pickerRes.didCancel) return;
+      if (pickerRes.errorCode) {
+        Alert.alert('Photo Error', pickerRes.errorMessage || pickerRes.errorCode);
+        return;
+      }
+
+      const asset = pickerRes.assets?.[0];
+      if (!asset?.base64) {
+        Alert.alert('Photo Error', 'Could not read image data. Please try again.');
+        return;
+      }
+
+      setPhotoSlots((prev) =>
+        prev.map((s, i) => (i === index ? { ...s, uploading: true } : s))
+      );
+
+      const uploadRes = await mainApi.post('/upload/image', {
+        image_base64: asset.base64,
+        folder: 'HostelOS/face-enrollment',
+        angle: photoSlots[index].type,
+        student_id: regNo.trim() || undefined,
+      });
+
+      setPhotoSlots((prev) =>
+        prev.map((s, i) =>
+          i === index
+            ? {
+                ...s,
+                secureUrl: uploadRes.data.secure_url,
+                publicId: uploadRes.data.public_id || '',
+                uploading: false,
+              }
+            : s
+        )
+      );
+    } catch (e: any) {
+      setPhotoSlots((prev) =>
+        prev.map((s, i) => (i === index ? { ...s, uploading: false } : s))
+      );
+      Alert.alert('Upload Failed', e.response?.data?.detail || 'Could not upload photo.');
+    }
   };
 
   const handleCreateStudent = async () => {
@@ -103,8 +196,24 @@ export const StudentManagementScreen: React.FC = () => {
       Alert.alert('Required Fields', 'Full Name, Registration Number, and Official Email are required.');
       return;
     }
-    if (biometricConsent && photos.length !== 6) {
-      Alert.alert('6 Photos Required', 'Please capture all 6 face reference photos.');
+    if (!password || password.length < 8) {
+      Alert.alert('Weak Password', 'Student password must be at least 8 characters long.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      Alert.alert('Password Mismatch', 'Password and Confirm Password do not match.');
+      return;
+    }
+    const uploadedSlots = photoSlots.filter((s) => Boolean(s.secureUrl));
+    if (!biometricConsent) {
+      Alert.alert('Biometric Consent Required', 'Please confirm student biometric consent before registering.');
+      return;
+    }
+    if (uploadedSlots.length !== 6) {
+      Alert.alert(
+        '6 Real Photos Required',
+        `Captured ${uploadedSlots.length}/6 photos. Please capture or select all 6 student face angles before registering.`
+      );
       return;
     }
     setSaving(true);
@@ -113,6 +222,7 @@ export const StudentManagementScreen: React.FC = () => {
         full_name: fullName.trim(),
         registration_number: regNo.trim(),
         email: email.trim().toLowerCase(),
+        password,
         phone_number: phone.trim() || null,
         course,
         department,
@@ -124,10 +234,21 @@ export const StudentManagementScreen: React.FC = () => {
         guardian_contact: guardianContact.trim() || null,
         emergency_contact: emergencyContact.trim() || null,
         biometric_consent: biometricConsent,
-        face_reference_photos: biometricConsent ? photos : [],
+        face_reference_photos: uploadedSlots.map((s) => s.secureUrl),
+        face_references: uploadedSlots.map((s) => ({
+          type: s.type,
+          secureUrl: s.secureUrl,
+          publicId: s.publicId || null,
+        })),
       });
-      Alert.alert('Student Registered', `Student ID ${res.data.student_id} created with 6 face reference photos.`);
+      Alert.alert('Student Registered', `Student ID ${res.data.student_id} created with 6 verified face reference photos.`);
       setCreateVisible(false);
+      setFullName('');
+      setRegNo('');
+      setEmail('');
+      setPassword('');
+      setConfirmPassword('');
+      setPhotoSlots(createEmptySlots());
       await fetchStudents();
     } catch (e: any) {
       Alert.alert('Registration Failed', e.response?.data?.detail || 'Could not register student.');
@@ -268,25 +389,27 @@ export const StudentManagementScreen: React.FC = () => {
         data={students}
         keyExtractor={(item) => item.id}
         renderItem={renderStudent}
-        contentContainerStyle={{ paddingBottom: 40 }}
+        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 20) + 32 }}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={fetchStudents} colors={[colors.primary]} />}
         ListEmptyComponent={<Text style={styles.empty}>No students found.</Text>}
       />
 
-      {/* Register Student Modal (with 6 Face Reference Photos) */}
+      {/* Register Student Modal (with Password & 6 Face Reference Photos) */}
       <Modal visible={createVisible} animationType="slide" transparent>
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+          <View style={[styles.modalContent, { paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Register New Student</Text>
               <TouchableOpacity onPress={() => setCreateVisible(false)}>
                 <Text style={styles.closeBtn}>✕</Text>
               </TouchableOpacity>
             </View>
-            <ScrollView showsVerticalScrollIndicator={false}>
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24 }}>
               <Input label="Full Name *" value={fullName} onChangeText={setFullName} placeholder="e.g. Aarav Sharma" />
               <Input label="Registration Number *" value={regNo} onChangeText={setRegNo} placeholder="e.g. 2026CS104" />
               <Input label="Official Email *" value={email} onChangeText={setEmail} placeholder="aarav@college.edu" keyboardType="email-address" autoCapitalize="none" />
+              <Input label="Student Password * (min 8 chars)" value={password} onChangeText={setPassword} placeholder="Create login password" secureTextEntry />
+              <Input label="Confirm Password *" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Re-enter password" secureTextEntry />
               <Input label="Phone Number" value={phone} onChangeText={setPhone} placeholder="+91 9876543210" keyboardType="phone-pad" />
               <View style={{ flexDirection: 'row', gap: 8 }}>
                 <View style={{ flex: 1 }}><Input label="Course" value={course} onChangeText={setCourse} /></View>
@@ -318,12 +441,23 @@ export const StudentManagementScreen: React.FC = () => {
 
               {/* 6-Photo Biometric Reference Capture */}
               <View style={styles.bioSection}>
-                <Text style={styles.bioTitle}>6 Face Reference Photos (Encrypted Storage)</Text>
-                <Text style={styles.bioSub}>Tap any slot to capture via Camera or replace from Gallery. Photo 1 is used as official profile avatar.</Text>
+                <Text style={styles.bioTitle}>6 Student Face Reference Photos *</Text>
+                <Text style={styles.bioSub}>Capture all 6 real angles via Camera or Gallery. Photo 1 becomes the student's profile avatar.</Text>
                 <View style={styles.photoGrid}>
-                  {photos.map((uri, idx) => (
-                    <View key={idx} style={styles.photoSlot}>
-                      <Image source={{ uri }} style={styles.slotImg} />
+                  {photoSlots.map((slot, idx) => (
+                    <View key={slot.type} style={styles.photoSlot}>
+                      {slot.uploading ? (
+                        <View style={[styles.slotImg, { justifyContent: 'center', alignItems: 'center', backgroundColor: colors.surfaceSubtle }]}>
+                          <ActivityIndicator size="small" color={colors.primary} />
+                        </View>
+                      ) : slot.secureUrl ? (
+                        <Image source={{ uri: slot.secureUrl }} style={styles.slotImg} />
+                      ) : (
+                        <View style={[styles.slotImg, { justifyContent: 'center', alignItems: 'center', backgroundColor: colors.surfaceSubtle, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.border }]}>
+                          <Text style={{ fontSize: 18 }}>👤</Text>
+                          <Text style={{ fontSize: 9, color: colors.textMuted }}>Empty</Text>
+                        </View>
+                      )}
                       <View style={styles.slotActions}>
                         <TouchableOpacity onPress={() => handleCaptureSlot(idx, 'camera')} style={styles.slotBtn}>
                           <Text style={styles.slotBtnTxt}>📷</Text>
@@ -332,7 +466,7 @@ export const StudentManagementScreen: React.FC = () => {
                           <Text style={styles.slotBtnTxt}>🖼️</Text>
                         </TouchableOpacity>
                       </View>
-                      <Text style={styles.slotLabel}>{idx === 0 ? '★ Profile' : `Ref #${idx + 1}`}</Text>
+                      <Text style={styles.slotLabel}>{slot.label}</Text>
                     </View>
                   ))}
                 </View>

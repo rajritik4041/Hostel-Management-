@@ -19,14 +19,14 @@ export const LoginScreen: React.FC = () => {
 
   const handleLogin = async () => {
     if (!email || !password) {
-      setErrorMsg('Please enter both official email and password.');
+      setErrorMsg('Please enter both email / registration number and password.');
       return;
     }
 
     setLoading(true);
     setErrorMsg('');
 
-    const res = await login(email.trim().toLowerCase(), password);
+    const res = await login(email.trim(), password);
     setLoading(false);
 
     if (res.success) {
@@ -57,9 +57,9 @@ export const LoginScreen: React.FC = () => {
         ) : null}
 
         <Input
-          label="Official Email"
-          placeholder="your.name@college.edu"
-          keyboardType="email-address"
+          label="Email or Registration / ID"
+          placeholder="your.name@college.edu or REG2026001"
+          keyboardType="default"
           autoCapitalize="none"
           value={email}
           onChangeText={(txt) => { setEmail(txt); setErrorMsg(''); }}
