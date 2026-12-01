@@ -1,5 +1,5 @@
-// Production Render Server Endpoints
-export const PRODUCTION_AUTH_URL = 'https://hostel-management-kunn.onrender.com/auth';
+// Production Server Endpoints
+export const PRODUCTION_AUTH_URL = 'https://api.billnest.space/auth';
 export const PRODUCTION_API_URL = 'https://hostel-management-ahtd.onrender.com/api/v1';
 
 export const config = {
