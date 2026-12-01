@@ -38,7 +38,8 @@ class Settings(BaseSettings):
     RAZORPAY_WEBHOOK_SECRET: str = "placeholder_webhook_secret"
     
     # Geofence & Attendance
-    GEOFENCE_MAX_ACCURACY_METERS: float = 30.0
+    GEOFENCE_MAX_ACCURACY_METERS: float = 150.0
+    GEOFENCE_MAX_RADIUS_METERS: float = 2000.0
     GEOFENCE_LOCATION_MAX_AGE_SECONDS: int = 30
     ATTENDANCE_QR_EXPIRY_SECONDS: int = 45
     

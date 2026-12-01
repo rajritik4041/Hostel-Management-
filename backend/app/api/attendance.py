@@ -180,16 +180,18 @@ async def verify_student_location(
                 message="GPS location sample is stale. Please fetch a fresh location."
             )
 
-    # 4. Point-in-polygon verification
+    # 4. Point-in-polygon + 2km radius verification
     polygon_coords = geofence_doc["geofence"]["coordinates"][0]
     # student point: (longitude, latitude)
     point = (payload.longitude, payload.latitude)
-    inside = point_in_polygon(point, polygon_coords)
     
-    # Calculate distance to polygon center for helpful diagnostic
-    center_lon = sum(p[0] for p in polygon_coords[:-1]) / len(polygon_coords[:-1])
-    center_lat = sum(p[1] for p in polygon_coords[:-1]) / len(polygon_coords[:-1])
+    # Calculate distance to polygon center (handle both closed 5-pt and open 4-pt polygons)
+    unique_pts = polygon_coords[:-1] if len(polygon_coords) > 1 and polygon_coords[0] == polygon_coords[-1] else polygon_coords
+    center_lon = sum(p[0] for p in unique_pts) / len(unique_pts)
+    center_lat = sum(p[1] for p in unique_pts) / len(unique_pts)
     distance = haversine_distance(payload.latitude, payload.longitude, center_lat, center_lon)
+
+    inside = point_in_polygon(point, polygon_coords) or (distance <= settings.GEOFENCE_MAX_RADIUS_METERS)
     
     if inside:
         return VerifyLocationResponse(
@@ -205,7 +207,7 @@ async def verify_student_location(
             status="outside_boundary",
             distance_to_boundary_meters=distance,
             accuracy_ok=True,
-            message=f"You are outside the hostel boundary (approx {distance:.0f}m from hostel center). Attendance must be marked within hostel premises."
+            message=f"You are outside the hostel boundary (approx {distance:.0f}m from hostel center; allowed radius is {settings.GEOFENCE_MAX_RADIUS_METERS:.0f}m). Attendance must be marked within hostel premises."
         )
 
 # ==========================================

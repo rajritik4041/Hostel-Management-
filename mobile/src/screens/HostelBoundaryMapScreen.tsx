@@ -13,17 +13,19 @@ import { colors } from '../theme/colors';
 
 type BoundaryRouteProp = RouteProp<RootStackParamList, 'HostelBoundaryMap'>;
 
+const DEFAULT_BOUNDARY_POINTS: GeofencePoint[] = [
+  { point_number: 1, latitude: 26.477128, longitude: 82.4730868 },
+  { point_number: 2, latitude: 26.477128, longitude: 82.5132228 },
+  { point_number: 3, latitude: 26.441196, longitude: 82.5132228 },
+  { point_number: 4, latitude: 26.441196, longitude: 82.4730868 },
+];
+
 export const HostelBoundaryMapScreen: React.FC = () => {
   const route = useRoute<BoundaryRouteProp>();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const hostelId = route.params.hostelId;
 
-  const [points, setPoints] = useState<GeofencePoint[]>([
-    { point_number: 1, latitude: 26.458975, longitude: 82.490667 },
-    { point_number: 2, latitude: 26.461180, longitude: 82.492441 },
-    { point_number: 3, latitude: 26.459680, longitude: 82.494937 },
-    { point_number: 4, latitude: 26.457395, longitude: 82.492701 },
-  ]);
+  const [points, setPoints] = useState<GeofencePoint[]>(DEFAULT_BOUNDARY_POINTS.map(p => ({ ...p })));
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
@@ -66,7 +68,7 @@ export const HostelBoundaryMapScreen: React.FC = () => {
 
     setSaving(true);
     try {
-      const res = await mainApi.post('/attendance/boundaries', {
+      const res = await mainApi.put(`/attendance/boundaries/${hostelId}`, {
         hostel_id: hostelId,
         points: points,
       });
@@ -84,12 +86,7 @@ export const HostelBoundaryMapScreen: React.FC = () => {
   };
 
   const handleResetTemplate = () => {
-    setPoints([
-      { point_number: 1, latitude: 26.458975, longitude: 82.490667 },
-      { point_number: 2, latitude: 26.461180, longitude: 82.492441 },
-      { point_number: 3, latitude: 26.459680, longitude: 82.494937 },
-      { point_number: 4, latitude: 26.457395, longitude: 82.492701 },
-    ]);
+    setPoints(DEFAULT_BOUNDARY_POINTS.map(p => ({ ...p })));
   };
 
   return (

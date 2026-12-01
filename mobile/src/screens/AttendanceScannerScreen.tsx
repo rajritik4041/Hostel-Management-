@@ -142,10 +142,10 @@ export const AttendanceScannerScreen: React.FC = () => {
                 message: `GPS unavailable (${fallbackErr.message}). Please turn ON Device Location (GPS) in Android settings and tap Refresh Live GPS.`,
               });
             },
-            { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 }
+            { enableHighAccuracy: false, timeout: 12000, maximumAge: 30000 }
           );
         },
-        { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 }
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
       );
     } catch (e) {
       setLocVerifying(false);
@@ -316,6 +316,15 @@ export const AttendanceScannerScreen: React.FC = () => {
                 : 'Fetching live GPS coordinates...'}
             </Text>
           </View>
+
+          {gpsLatitude !== null &&
+            gpsLongitude !== null &&
+            Math.abs(gpsLatitude - 37.422) < 0.01 &&
+            Math.abs(gpsLongitude - -122.084) < 0.01 && (
+              <Text style={styles.errorBannerText}>
+                ⚠️ Android Emulator default mock GPS (37.42200, -122.08400) detected. Set Emulator Location to 26.45916, 82.49315 or test on a physical device.
+              </Text>
+            )}
 
           <View style={styles.simRow}>
             <TouchableOpacity style={styles.simBtn} onPress={fetchLiveGPS}>

@@ -79,75 +79,38 @@ HOSTELS = [
     }
 ]
 
-# Distinct 4-point geofences for each hostel
+# Distinct 4-point geofences for each hostel (2km radius / 4000m x 4000m around 26.459162, 82.4931548)
 # Coordinates format: [longitude, latitude]
-GEOFENCES = [
-    {
-        "hostel_id": "hostel-bh1",
+def _default_geofence(hostel_id: str) -> dict:
+    north, south = 26.477128, 26.441196
+    west, east = 82.4730868, 82.5132228
+    return {
+        "hostel_id": hostel_id,
         "is_active": True,
         "points": [
-            {"point_number": 1, "latitude": 26.4636536, "longitude": 82.4881377},
-            {"point_number": 2, "latitude": 26.4636536, "longitude": 82.4981719},
-            {"point_number": 3, "latitude": 26.4546704, "longitude": 82.4981719},
-            {"point_number": 4, "latitude": 26.4546704, "longitude": 82.4881377}
+            {"point_number": 1, "latitude": north, "longitude": west},
+            {"point_number": 2, "latitude": north, "longitude": east},
+            {"point_number": 3, "latitude": south, "longitude": east},
+            {"point_number": 4, "latitude": south, "longitude": west},
         ],
         "geofence": {
             "type": "Polygon",
             "coordinates": [[
-                [82.4881377, 26.4636536],
-                [82.4981719, 26.4636536],
-                [82.4981719, 26.4546704],
-                [82.4881377, 26.4546704],
-                [82.4881377, 26.4636536]
-            ]]
+                [west, north],
+                [east, north],
+                [east, south],
+                [west, south],
+                [west, north],
+            ]],
         },
         "last_updated": datetime.utcnow(),
-        "updated_by": "System Seeder"
-    },
-    {
-        "hostel_id": "hostel-gh1",
-        "is_active": True,
-        "points": [
-            {"point_number": 1, "latitude": 26.4636536, "longitude": 82.4881377},
-            {"point_number": 2, "latitude": 26.4636536, "longitude": 82.4981719},
-            {"point_number": 3, "latitude": 26.4546704, "longitude": 82.4981719},
-            {"point_number": 4, "latitude": 26.4546704, "longitude": 82.4881377}
-        ],
-        "geofence": {
-            "type": "Polygon",
-            "coordinates": [[
-                [82.4881377, 26.4636536],
-                [82.4981719, 26.4636536],
-                [82.4981719, 26.4546704],
-                [82.4881377, 26.4546704],
-                [82.4881377, 26.4636536]
-            ]]
-        },
-        "last_updated": datetime.utcnow(),
-        "updated_by": "System Seeder"
-    },
-    {
-        "hostel_id": "hostel-pg1",
-        "is_active": True,
-        "points": [
-            {"point_number": 1, "latitude": 26.4636536, "longitude": 82.4881377},
-            {"point_number": 2, "latitude": 26.4636536, "longitude": 82.4981719},
-            {"point_number": 3, "latitude": 26.4546704, "longitude": 82.4981719},
-            {"point_number": 4, "latitude": 26.4546704, "longitude": 82.4881377}
-        ],
-        "geofence": {
-            "type": "Polygon",
-            "coordinates": [[
-                [82.4881377, 26.4636536],
-                [82.4981719, 26.4636536],
-                [82.4981719, 26.4546704],
-                [82.4881377, 26.4546704],
-                [82.4881377, 26.4636536]
-            ]]
-        },
-        "last_updated": datetime.utcnow(),
-        "updated_by": "System Seeder"
+        "updated_by": "System Seeder",
     }
+
+GEOFENCES = [
+    _default_geofence("hostel-bh1"),
+    _default_geofence("hostel-gh1"),
+    _default_geofence("hostel-pg1"),
 ]
 
 APPROVED_USERS = [
