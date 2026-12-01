@@ -21,13 +21,34 @@ class HostelBoundaryResponse(BaseModel):
 
 class AttendanceSessionCreate(BaseModel):
     hostel_id: str
-    session_name: str = Field(..., example="Evening Roll Call")
-    date: str = Field(..., example="2026-11-30")
-    start_time: str = Field(..., example="21:00")
-    end_time: str = Field(..., example="22:00")
-    late_time: Optional[str] = Field(default="21:30")
+    session_name: str = Field(default="Hostel Roll Call")
+    date: Optional[str] = None
+    start_time: Optional[str] = None  # HH:MM, falls back to hostel schedule if omitted
+    end_time: Optional[str] = None    # HH:MM, falls back to hostel schedule if omitted
+    late_time: Optional[str] = None
     qr_expiry_seconds: int = Field(default=45, ge=10, le=120)
     mode: str = Field(default="check-in")  # check-in, check-out
+
+class AttendanceScheduleUpdate(BaseModel):
+    start_time: str = Field(..., pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    end_time: str = Field(..., pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    late_time: Optional[str] = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    require_face_verification: bool = True
+    allow_manual_fallback: bool = True
+    is_override: bool = False
+    remarks: Optional[str] = None
+
+class AttendanceScheduleResponse(BaseModel):
+    hostel_id: str
+    start_time: str
+    end_time: str
+    late_time: Optional[str] = None
+    timezone: str = "Asia/Kolkata"
+    require_face_verification: bool = True
+    allow_manual_fallback: bool = True
+    is_override: bool = False
+    updated_by: Optional[str] = None
+    updated_at: Optional[datetime] = None
 
 class AttendanceSessionResponse(BaseModel):
     id: str
@@ -80,6 +101,8 @@ class MarkAttendanceRequest(BaseModel):
     location_timestamp: Optional[datetime] = None
     face_verified: bool = True
     face_verification_score: Optional[float] = 0.95
+    manual_fallback: bool = False
+    manual_verified_by: Optional[str] = None
 
 class AttendanceRecordResponse(BaseModel):
     id: str

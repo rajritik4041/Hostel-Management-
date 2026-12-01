@@ -44,20 +44,16 @@ export const WardenDashboardScreen: React.FC = () => {
   const handleStartSession = async () => {
     setStartingSession(true);
     try {
-      const todayStr = new Date().toISOString().split('T')[0];
       const res = await mainApi.post('/attendance/sessions', {
         hostel_id: hostelId,
-        session_name: 'Night Attendance Roll Call',
-        date: todayStr,
-        start_time: '20:00',
-        end_time: '22:30',
-        late_time: '21:30',
-        qr_expiry_seconds: 45,
+        session_name: 'Hostel Roll Call',
         mode: 'check-in',
       });
-      Alert.alert('Session Started', 'Attendance session is now live. Tap "Show Dynamic QR" to project to students.');
+      Alert.alert(
+        'Session Started',
+        `Attendance window (${res.data.start_time} – ${res.data.end_time} IST) is now active for ${hostelId}.`
+      );
       await fetchDashboard();
-      navigation.navigate('AttendanceQRGenerator', { sessionId: res.data.id, hostelId });
     } catch (e: any) {
       Alert.alert('Error', e.response?.data?.detail || 'Failed to start attendance session');
     } finally {
@@ -84,11 +80,11 @@ export const WardenDashboardScreen: React.FC = () => {
         <Card style={styles.sessionCard}>
           <View style={styles.cardHeader}>
             <View>
-              <Text style={styles.cardTitle}>Fixed Roll Call Window</Text>
+              <Text style={styles.cardTitle}>Flexible Roll Call Schedule</Text>
               <Text style={styles.subtext}>Face Biometrics & 4-Point Geofence</Text>
             </View>
             <Badge
-              label={data?.active_attendance_session ? 'Window Open' : 'Window Closed'}
+              label={data?.active_attendance_session ? 'Session Active' : 'Idle'}
               variant={data?.active_attendance_session ? 'success' : 'neutral'}
             />
           </View>
@@ -96,23 +92,41 @@ export const WardenDashboardScreen: React.FC = () => {
           {data?.active_attendance_session ? (
             <>
               <Text style={styles.sessionDesc}>
-                Active Roll Call Window is scheduled from 20:00 to 22:30. Students are strictly verified via Live Face Capture matched against their 6 signup reference photos and 4-point GPS geofence.
+                Roll call session "{data.active_attendance_session.name}" is active using your hostel's configured schedule.
               </Text>
-              <Button
-                title="View Live Attendance Report"
-                onPress={() => navigation.navigate('AttendanceHistory', {})}
-              />
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <Button
+                  title="Edit Schedule"
+                  variant="outline"
+                  onPress={() => navigation.navigate('AttendanceSchedule', { hostelId })}
+                  style={{ flex: 1 }}
+                />
+                <Button
+                  title="Live Report"
+                  onPress={() => navigation.navigate('AttendanceHistory', { hostelId })}
+                  style={{ flex: 1 }}
+                />
+              </View>
             </>
           ) : (
             <>
               <Text style={styles.sessionDesc}>
-                No roll call session is active right now. Starting a session opens the fixed check-in window (20:00 – 22:30) for hostel residents.
+                Start roll call using your hostel's configured schedule or customize start/closing times (including overnight windows).
               </Text>
-              <Button
-                title="Open Fixed Roll Call Window"
-                onPress={handleStartSession}
-                loading={startingSession}
-              />
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <Button
+                  title="Set Schedule"
+                  variant="outline"
+                  onPress={() => navigation.navigate('AttendanceSchedule', { hostelId })}
+                  style={{ flex: 1 }}
+                />
+                <Button
+                  title="Start Roll Call"
+                  onPress={handleStartSession}
+                  loading={startingSession}
+                  style={{ flex: 1 }}
+                />
+              </View>
             </>
           )}
         </Card>
@@ -151,12 +165,24 @@ export const WardenDashboardScreen: React.FC = () => {
         <View style={styles.toolsList}>
           <TouchableOpacity
             style={styles.toolItem}
+            onPress={() => navigation.navigate('StudentManagement', { hostelId })}
+          >
+            <Text style={styles.toolIcon}>🎓</Text>
+            <View style={styles.toolText}>
+              <Text style={styles.toolTitle}>Student Directory & Biometrics</Text>
+              <Text style={styles.toolDesc}>Register students, 6 face photos, room transfers & dues</Text>
+            </View>
+            <Text style={styles.arrow}>›</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.toolItem}
             onPress={() => navigation.navigate('RoomList', { hostelId })}
           >
             <Text style={styles.toolIcon}>🛏️</Text>
             <View style={styles.toolText}>
-              <Text style={styles.toolTitle}>Rooms & Furniture Inventory</Text>
-              <Text style={styles.toolDesc}>Inspect individual room inventory (Fans, Chairs, Tables, Beds)</Text>
+              <Text style={styles.toolTitle}>Rooms, Occupants & Inventory</Text>
+              <Text style={styles.toolDesc}>Add/edit/delete rooms, view occupants & inspect furniture</Text>
             </View>
             <Text style={styles.arrow}>›</Text>
           </TouchableOpacity>

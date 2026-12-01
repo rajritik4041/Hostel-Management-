@@ -18,6 +18,7 @@ router.post('/reset-password', authLimiter, otpController.resetPassword);
 
 // Registration & Login
 router.post('/register', authLimiter, authController.register);
+router.post('/register-staff', authLimiter, authController.registerStaff);
 router.post('/login', authLimiter, authController.login);
 router.post('/refresh', authController.refreshToken);
 router.post('/logout', authController.logout);

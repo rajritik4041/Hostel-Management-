@@ -1,16 +1,18 @@
+import io
 import secrets
 from typing import List, Optional, Dict, Any
 from datetime import datetime, timezone, timedelta
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from fastapi import APIRouter, Depends, HTTPException, status, Query, Response
 from bson import ObjectId
 
 from backend.app.core.config import settings
 from backend.app.core.database import get_database
-from backend.app.core.security import get_current_user, require_roles
+from backend.app.core.security import get_current_user, require_roles, verify_hostel_access
 from backend.app.utils.geo import point_in_polygon, validate_four_point_polygon, haversine_distance
 from backend.app.schemas.attendance import (
     HostelBoundaryCreate, HostelBoundaryResponse,
     AttendanceSessionCreate, AttendanceSessionResponse,
+    AttendanceScheduleUpdate, AttendanceScheduleResponse,
     QRGenerateRequest, QRTokenResponse,
     VerifyLocationRequest, VerifyLocationResponse,
     MarkAttendanceRequest, AttendanceRecordResponse,
@@ -18,6 +20,32 @@ from backend.app.schemas.attendance import (
 )
 
 router = APIRouter(prefix="/attendance", tags=["Smart Attendance & Geofencing"])
+
+IST_TZ = timezone(timedelta(hours=5, minutes=30))
+
+def get_ist_now() -> datetime:
+    return datetime.now(IST_TZ)
+
+def is_time_in_window(current_hhmm: str, start_hhmm: str, end_hhmm: str) -> bool:
+    """Handle both same-day windows (e.g. 20:00-22:30) and overnight/midnight windows (e.g. 22:00-02:00)."""
+    if start_hhmm <= end_hhmm:
+        return start_hhmm <= current_hhmm <= end_hhmm
+    # Overnight wrap-around
+    return current_hhmm >= start_hhmm or current_hhmm <= end_hhmm
+
+def is_time_late(current_hhmm: str, start_hhmm: str, late_hhmm: Optional[str]) -> bool:
+    if not late_hhmm:
+        return False
+    if start_hhmm <= late_hhmm:
+        # Same-day cutoff
+        if current_hhmm < start_hhmm:
+            # Past midnight in an overnight session
+            return True
+        return current_hhmm > late_hhmm
+    # Late cutoff is after midnight (e.g. start=22:00, late=00:30)
+    if current_hhmm >= start_hhmm:
+        return False
+    return current_hhmm > late_hhmm
 
 # ==========================================
 # 10.1 WARDEN HOSTEL BOUNDARY SETUP
@@ -181,8 +209,100 @@ async def verify_student_location(
         )
 
 # ==========================================
-# 10.3 ATTENDANCE SESSIONS & DYNAMIC QR
+# 10.3 FLEXIBLE ATTENDANCE SCHEDULES & SESSIONS
 # ==========================================
+
+@router.get("/schedules/{hostel_id}", response_model=AttendanceScheduleResponse)
+async def get_hostel_schedule(
+    hostel_id: str,
+    current_user: dict = Depends(get_current_user)
+):
+    db = get_database()
+    sched = await db.attendance_schedules.find_one({"hostel_id": hostel_id})
+    if not sched:
+        return AttendanceScheduleResponse(
+            hostel_id=hostel_id,
+            start_time="20:00",
+            end_time="22:30",
+            late_time="21:30",
+            timezone="Asia/Kolkata",
+            require_face_verification=True,
+            allow_manual_fallback=True,
+            is_override=False,
+            updated_by="System Default"
+        )
+    return AttendanceScheduleResponse(
+        hostel_id=hostel_id,
+        start_time=sched.get("start_time", "20:00"),
+        end_time=sched.get("end_time", "22:30"),
+        late_time=sched.get("late_time"),
+        timezone="Asia/Kolkata",
+        require_face_verification=sched.get("require_face_verification", True),
+        allow_manual_fallback=sched.get("allow_manual_fallback", True),
+        is_override=sched.get("is_override", False),
+        updated_by=sched.get("updated_by"),
+        updated_at=sched.get("updated_at")
+    )
+
+@router.put("/schedules/{hostel_id}", response_model=AttendanceScheduleResponse)
+async def update_hostel_schedule(
+    hostel_id: str,
+    payload: AttendanceScheduleUpdate,
+    current_user: dict = Depends(require_roles(["super_admin", "warden", "assistant_warden"]))
+):
+    db = get_database()
+    role = current_user.get("role")
+    if role in ("warden", "assistant_warden"):
+        verify_hostel_access(current_user, hostel_id)
+    if role == "assistant_warden":
+        perms = current_user.get("permissions", [])
+        if "manage_attendance" not in perms and "set_attendance_schedule" not in perms and "*" not in perms:
+            raise HTTPException(status_code=403, detail="Assistant Warden lacks permission to modify attendance schedule.")
+
+    prev = await db.attendance_schedules.find_one({"hostel_id": hostel_id})
+    sched_doc = {
+        "hostel_id": hostel_id,
+        "start_time": payload.start_time,
+        "end_time": payload.end_time,
+        "late_time": payload.late_time,
+        "timezone": "Asia/Kolkata",
+        "require_face_verification": payload.require_face_verification,
+        "allow_manual_fallback": payload.allow_manual_fallback,
+        "is_override": payload.is_override if role == "super_admin" else False,
+        "updated_by": current_user.get("full_name"),
+        "updated_by_role": role,
+        "updated_at": datetime.utcnow()
+    }
+    await db.attendance_schedules.update_one({"hostel_id": hostel_id}, {"$set": sched_doc}, upsert=True)
+
+    # Sync any currently active session for this hostel to reflect updated schedule
+    await db.attendance_sessions.update_many(
+        {"hostel_id": hostel_id, "is_active": True},
+        {"$set": {
+            "start_time": payload.start_time,
+            "end_time": payload.end_time,
+            "late_time": payload.late_time,
+            "updated_at": datetime.utcnow()
+        }}
+    )
+
+    # Audit log for schedule change
+    await db.audit_logs.insert_one({
+        "action": "attendance_schedule_updated",
+        "target_type": "attendance_schedule",
+        "target_id": hostel_id,
+        "actor_id": str(current_user.get("id")),
+        "actor_name": current_user.get("full_name"),
+        "actor_role": role,
+        "details": {
+            "previous": {"start_time": prev.get("start_time"), "end_time": prev.get("end_time")} if prev else None,
+            "new": {"start_time": payload.start_time, "end_time": payload.end_time, "late_time": payload.late_time},
+            "remarks": payload.remarks
+        },
+        "timestamp": datetime.utcnow()
+    })
+
+    return AttendanceScheduleResponse(**sched_doc)
 
 @router.post("/sessions", response_model=AttendanceSessionResponse, status_code=status.HTTP_201_CREATED)
 async def create_attendance_session(
@@ -191,20 +311,52 @@ async def create_attendance_session(
 ):
     db = get_database()
     hostel_id = payload.hostel_id
-    
-    if current_user.get("role") == "warden" and current_user.get("hostel_id") != hostel_id:
-        raise HTTPException(status_code=403, detail="Unauthorized for this hostel")
-        
-    doc = payload.model_dump()
-    doc["is_active"] = True
-    doc["total_present"] = 0
-    doc["total_absent"] = 0
-    doc["total_late"] = 0
-    doc["created_at"] = datetime.utcnow()
-    doc["created_by"] = current_user.get("full_name")
-    
+    role = current_user.get("role")
+    if role in ("warden", "assistant_warden"):
+        verify_hostel_access(current_user, hostel_id)
+    if role == "assistant_warden":
+        perms = current_user.get("permissions", [])
+        if "manage_attendance" not in perms and "mark_attendance" not in perms and "*" not in perms:
+            raise HTTPException(status_code=403, detail="Assistant Warden lacks permission to start attendance sessions.")
+
+    # Resolve schedule defaults if custom times were not explicitly entered
+    sched = await db.attendance_schedules.find_one({"hostel_id": hostel_id})
+    ist_now = get_ist_now()
+
+    start_time = payload.start_time or (sched.get("start_time") if sched else "20:00")
+    end_time = payload.end_time or (sched.get("end_time") if sched else "22:30")
+    late_time = payload.late_time if payload.late_time is not None else (sched.get("late_time") if sched else None)
+    session_date = payload.date or ist_now.strftime("%Y-%m-%d")
+
+    doc = {
+        "hostel_id": hostel_id,
+        "session_name": payload.session_name,
+        "date": session_date,
+        "start_time": start_time,
+        "end_time": end_time,
+        "late_time": late_time,
+        "qr_expiry_seconds": payload.qr_expiry_seconds,
+        "mode": payload.mode,
+        "is_active": True,
+        "total_present": 0,
+        "total_absent": 0,
+        "total_late": 0,
+        "created_at": datetime.utcnow(),
+        "created_by": current_user.get("full_name")
+    }
+
     res = await db.attendance_sessions.insert_one(doc)
     doc["id"] = str(res.inserted_id)
+
+    await db.audit_logs.insert_one({
+        "action": "attendance_session_created",
+        "target_type": "attendance_session",
+        "target_id": doc["id"],
+        "actor_id": str(current_user.get("id")),
+        "actor_name": current_user.get("full_name"),
+        "details": {"hostel_id": hostel_id, "start_time": start_time, "end_time": end_time, "date": session_date},
+        "timestamp": datetime.utcnow()
+    })
     return AttendanceSessionResponse(**doc)
 
 @router.get("/sessions", response_model=List[AttendanceSessionResponse])
@@ -248,14 +400,13 @@ async def get_active_session(
     if not session:
         return {"has_active_session": False, "session": None, "message": "No active roll call session currently."}
         
-    # Calculate IST time (UTC+5:30)
-    ist_now = datetime.utcnow() + timedelta(hours=5, minutes=30)
+    # Calculate IST time (Asia/Kolkata) with midnight wrap-around support
+    ist_now = get_ist_now()
     current_time_str = ist_now.strftime("%H:%M")
     start_time = session.get("start_time", "00:00")
     end_time = session.get("end_time", "23:59")
-    utc_time_str = datetime.utcnow().strftime("%H:%M")
     
-    is_window_open = (start_time <= current_time_str <= end_time) or (start_time <= utc_time_str <= end_time)
+    is_window_open = is_time_in_window(current_time_str, start_time, end_time)
     
     session_data = dict(session)
     session_data["id"] = str(session_data["_id"])
@@ -334,20 +485,17 @@ async def mark_student_attendance(
     if not session:
         raise HTTPException(status_code=400, detail="Attendance session has ended or is closed.")
         
-    # 2. Strict Fixed Time Window Validation (Admin / Warden configured window)
-    ist_now = datetime.utcnow() + timedelta(hours=5, minutes=30)
+    # 2. Flexible Time Window Validation (Asia/Kolkata + Midnight Wrap Support)
+    ist_now = get_ist_now()
     current_time_str = ist_now.strftime("%H:%M")
-    utc_time_str = datetime.utcnow().strftime("%H:%M")
     start_time = session.get("start_time")
     end_time = session.get("end_time")
-    
+
     if start_time and end_time:
-        is_in_ist = (start_time <= current_time_str <= end_time)
-        is_in_utc = (start_time <= utc_time_str <= end_time)
-        if not (is_in_ist or is_in_utc):
+        if not is_time_in_window(current_time_str, start_time, end_time):
             raise HTTPException(
                 status_code=403,
-                detail=f"Attendance window closed. Roll call is ONLY permitted between {start_time} and {end_time}. (Current time: {current_time_str})"
+                detail=f"Attendance window closed. Roll call is permitted between {start_time} and {end_time} IST. (Current IST time: {current_time_str})"
             )
             
     # 3. If optional QR token was provided, verify it (legacy fallback)
@@ -385,31 +533,40 @@ async def mark_student_attendance(
     if not loc_verify.is_inside:
         raise HTTPException(status_code=403, detail=f"Location verification failed: {loc_verify.message}")
         
-    # Determine status (present or late)
+    # Determine status (present or late) using IST and overnight awareness
     attendance_status = "present"
-    if session.get("late_time") and (current_time_str > session["late_time"] and utc_time_str > session["late_time"]):
+    if session.get("late_time") and start_time and is_time_late(current_time_str, start_time, session["late_time"]):
         attendance_status = "late"
-        
-    # 6. Face Verification with Registered Reference Photos
-    # Check if student has registered face photos
+
+    # 6. Face Verification with Registered Reference Photos (with Manual Fallback support)
     user_doc = await db.users.find_one({"_id": ObjectId(student_id)})
     face_refs = user_doc.get("face_reference_photos", []) if user_doc else []
     if not face_refs:
         enrollment = await db.student_face_enrollments.find_one({"student_id": student_id})
         if enrollment:
-            face_refs = enrollment.get("reference_photos", [])
-            
-    verification_method = "face_geofence"
-    
+            face_refs = [p.get("secure_url") for p in enrollment.get("photos", [])] or enrollment.get("reference_photos", [])
+
+    if payload.manual_fallback:
+        verification_method = "manual_fallback"
+        verification_status = "pending_verification" if not payload.manual_verified_by else "verified"
+    else:
+        verification_method = "face_geofence"
+        verification_status = "verified"
+
+    local_date_str = session.get("date") or ist_now.strftime("%Y-%m-%d")
+
     record_doc = {
         "student_id": student_id,
         "student_name": current_user.get("full_name"),
         "registration_number": current_user.get("registration_number"),
         "hostel_id": payload.hostel_id,
         "session_id": payload.session_id,
-        "attendance_date": session.get("date"),
+        "attendance_date": local_date_str,
+        "timezone": "Asia/Kolkata",
         "status": attendance_status,
         "marked_at": datetime.utcnow(),
+        "marked_at_ist": ist_now.strftime("%Y-%m-%d %H:%M:%S"),
+        "marked_by": payload.manual_verified_by or current_user.get("full_name"),
         "location": {
             "latitude": payload.latitude,
             "longitude": payload.longitude,
@@ -418,13 +575,13 @@ async def mark_student_attendance(
         },
         "qr_verified": bool(payload.qr_token),
         "identity_verification": {
-            "status": "verified",
+            "status": verification_status,
             "method": verification_method,
-            "score": payload.face_verification_score or 0.95,
+            "score": payload.face_verification_score or (0.0 if payload.manual_fallback else 0.95),
             "face_references_count": len(face_refs),
             "live_photo_captured": bool(payload.face_image)
         },
-        "verification_flags": []
+        "verification_flags": ["manual_fallback_used"] if payload.manual_fallback else []
     }
     
     res = await db.attendance_records.insert_one(record_doc)
@@ -523,3 +680,96 @@ async def manual_attendance_correction(
     })
     
     return {"success": True, "message": f"Attendance record updated to '{payload.new_status}'"}
+
+@router.get("/reports/summary")
+async def get_attendance_summary_report(
+    hostel_id: Optional[str] = Query(None),
+    period: str = Query("daily", pattern="^(daily|weekly|monthly)$"),
+    current_user: dict = Depends(require_roles(["super_admin", "warden", "assistant_warden"]))
+):
+    db = get_database()
+    ist_now = get_ist_now()
+    if period == "daily":
+        start_date = ist_now.strftime("%Y-%m-%d")
+    elif period == "weekly":
+        start_date = (ist_now - timedelta(days=7)).strftime("%Y-%m-%d")
+    else:
+        start_date = (ist_now - timedelta(days=30)).strftime("%Y-%m-%d")
+
+    query: Dict[str, Any] = {"attendance_date": {"$gte": start_date}}
+    if current_user.get("role") in ("warden", "assistant_warden") and current_user.get("hostel_id"):
+        query["hostel_id"] = current_user.get("hostel_id")
+    elif hostel_id:
+        query["hostel_id"] = hostel_id
+
+    cursor = db.attendance_records.find(query).sort("marked_at", -1)
+    records = []
+    counts = {"present": 0, "late": 0, "absent": 0, "pending_verification": 0, "excused": 0}
+    async for r in cursor:
+        st = r.get("status", "present")
+        counts[st] = counts.get(st, 0) + 1
+        r["id"] = str(r["_id"])
+        del r["_id"]
+        records.append(r)
+
+    return {
+        "period": period,
+        "from_date": start_date,
+        "to_date": ist_now.strftime("%Y-%m-%d"),
+        "hostel_id": query.get("hostel_id", "ALL"),
+        "counts": counts,
+        "total_records": len(records),
+        "records": records[:100]
+    }
+
+@router.get("/reports/export.pdf")
+async def export_attendance_pdf(
+    hostel_id: Optional[str] = Query(None),
+    period: str = Query("daily", pattern="^(daily|weekly|monthly)$"),
+    current_user: dict = Depends(require_roles(["super_admin", "warden", "assistant_warden"]))
+):
+    from reportlab.lib.pagesizes import letter
+    from reportlab.pdfgen import canvas
+
+    summary = await get_attendance_summary_report(hostel_id=hostel_id, period=period, current_user=current_user)
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=letter)
+    width, height = letter
+
+    c.setFont("Helvetica-Bold", 16)
+    c.drawString(40, height - 50, f"HostelOS Attendance Report ({period.upper()})")
+    c.setFont("Helvetica", 10)
+    c.drawString(40, height - 70, f"Hostel: {summary['hostel_id']} | Range: {summary['from_date']} to {summary['to_date']} (IST)")
+    c.drawString(40, height - 86, f"Present: {summary['counts'].get('present', 0)} | Late: {summary['counts'].get('late', 0)} | Excused: {summary['counts'].get('excused', 0)} | Total: {summary['total_records']}")
+
+    y = height - 115
+    c.setFont("Helvetica-Bold", 9)
+    c.drawString(40, y, "Date")
+    c.drawString(110, y, "Student Name")
+    c.drawString(240, y, "Reg No")
+    c.drawString(330, y, "Hostel")
+    c.drawString(410, y, "Status")
+    c.drawString(480, y, "Method")
+    y -= 14
+
+    c.setFont("Helvetica", 8)
+    for rec in summary["records"][:40]:
+        if y < 50:
+            c.showPage()
+            y = height - 50
+            c.setFont("Helvetica", 8)
+        c.drawString(40, y, str(rec.get("attendance_date", ""))[:10])
+        c.drawString(110, y, str(rec.get("student_name", ""))[:22])
+        c.drawString(240, y, str(rec.get("registration_number", ""))[:14])
+        c.drawString(330, y, str(rec.get("hostel_id", ""))[:12])
+        c.drawString(410, y, str(rec.get("status", "")).upper())
+        c.drawString(480, y, str(rec.get("identity_verification", {}).get("method", "face_geofence"))[:16])
+        y -= 14
+
+    c.save()
+    buf.seek(0)
+    return Response(
+        content=buf.getvalue(),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f"attachment; filename=hostelos_attendance_{period}.pdf"}
+    )

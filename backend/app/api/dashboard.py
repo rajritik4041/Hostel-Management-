@@ -1,23 +1,26 @@
 import io
 import csv
 from typing import Optional
-from datetime import datetime
+from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Response
 from backend.app.core.database import get_database
 from backend.app.core.security import get_current_user, require_roles
 
 router = APIRouter(prefix="/dashboard", tags=["Dashboards & Analytics"])
 
+IST_TZ = timezone(timedelta(hours=5, minutes=30))
+
 @router.get("/super-admin")
 async def get_super_admin_dashboard(current_user: dict = Depends(require_roles(["super_admin"]))):
     db = get_database()
     
     total_hostels = await db.hostels.count_documents({})
-    total_students = await db.users.count_documents({"role": "student"})
-    total_professors = await db.users.count_documents({"role": "professor"})
-    total_wardens = await db.users.count_documents({"role": "warden"})
-    total_assistants = await db.users.count_documents({"role": "assistant_warden"})
+    total_students = await db.users.count_documents({"role": "student", "is_deleted": {"$ne": True}})
+    total_professors = await db.users.count_documents({"role": "professor", "is_deleted": {"$ne": True}})
+    total_wardens = await db.users.count_documents({"role": "warden", "is_deleted": {"$ne": True}})
+    total_assistants = await db.users.count_documents({"role": "assistant_warden", "is_deleted": {"$ne": True}})
     total_rooms = await db.rooms.count_documents({})
+    pending_approvals = await db.users.count_documents({"approval_status": "pending_approval", "is_deleted": {"$ne": True}})
     
     # Capacity vs occupancy
     hostels_cursor = db.hostels.find({})
@@ -27,11 +30,19 @@ async def get_super_admin_dashboard(current_user: dict = Depends(require_roles([
         total_capacity += h.get("total_capacity", 0)
         total_occupied += h.get("occupied_beds", 0)
     
-    today_str = datetime.utcnow().strftime("%Y-%m-%d")
-    today_attendance_count = await db.attendance_records.count_documents({"attendance_date": today_str, "status": "present"})
+    today_str = datetime.now(IST_TZ).strftime("%Y-%m-%d")
+    today_present = await db.attendance_records.count_documents({"attendance_date": today_str, "status": "present"})
+    today_late = await db.attendance_records.count_documents({"attendance_date": today_str, "status": "late"})
+    today_absent = max(0, total_students - (today_present + today_late))
+
     pending_complaints = await db.complaints.count_documents({"status": {"$in": ["Submitted", "In Progress"]}})
     pending_leave = await db.leave_requests.count_documents({"status": "Submitted"})
-    pending_fines = await db.fines.count_documents({"status": "Pending"})
+    pending_fines_cursor = db.fines.find({"status": "Pending"})
+    pending_fines = 0
+    pending_dues_inr = 0.0
+    async for f in pending_fines_cursor:
+        pending_fines += 1
+        pending_dues_inr += f.get("amount", 0.0)
     
     # Total revenue collected
     payments_cursor = db.payments.find({"status": "captured"})
@@ -50,11 +61,16 @@ async def get_super_admin_dashboard(current_user: dict = Depends(require_roles([
             "total_capacity": total_capacity,
             "occupied_beds": total_occupied or total_students,
             "available_beds": max(0, total_capacity - (total_occupied or total_students)),
-            "today_attendance": today_attendance_count,
+            "today_attendance": today_present,
+            "today_present": today_present,
+            "today_late": today_late,
+            "today_absent": today_absent,
+            "pending_approvals": pending_approvals,
             "pending_complaints": pending_complaints,
             "pending_leave_requests": pending_leave,
             "pending_fines": pending_fines,
-            "total_payments_collected_inr": total_payments
+            "pending_dues_inr": round(pending_dues_inr, 2),
+            "total_payments_collected_inr": round(total_payments, 2)
         },
         "system_status": {
             "geofencing_active": True,

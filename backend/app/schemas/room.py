@@ -12,6 +12,7 @@ class InventoryItemCreate(InventoryItemBase):
     pass
 
 class InventoryItemUpdate(BaseModel):
+    item_name: Optional[str] = None
     quantity: Optional[int] = None
     condition: Optional[str] = None
     remarks: Optional[str] = None
@@ -34,8 +35,10 @@ class RoomCreate(RoomBase):
     custom_inventory: Optional[List[InventoryItemCreate]] = None
 
 class RoomUpdate(BaseModel):
-    capacity: Optional[int] = None
-    status: Optional[str] = None  # available, full, maintenance
+    room_number: Optional[str] = None
+    floor: Optional[int] = Field(default=None, ge=0)
+    capacity: Optional[int] = Field(default=None, ge=1)
+    status: Optional[str] = None  # available, full, maintenance, inactive
 
 class RoomResponse(RoomBase):
     id: str

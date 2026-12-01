@@ -1,14 +1,16 @@
 import uuid
 from typing import List, Optional
-from datetime import datetime
-from fastapi import APIRouter, Depends, HTTPException, Request, Header
+from datetime import datetime, timedelta
+from fastapi import APIRouter, Depends, HTTPException, Request, Header, Query
+from pydantic import BaseModel
 from bson import ObjectId
 
 from backend.app.core.config import settings
 from backend.app.core.database import get_database
-from backend.app.core.security import get_current_user
+from backend.app.core.security import get_current_user, require_roles
 from backend.app.core.razorpay_client import (
-    create_razorpay_order, verify_payment_signature, verify_webhook_signature, is_razorpay_configured
+    create_razorpay_order, verify_payment_signature, verify_webhook_signature,
+    is_razorpay_configured, get_razorpay_mode, refund_razorpay_payment
 )
 from backend.app.schemas.fine_payment import (
     CreateOrderRequest, OrderResponse, VerifyPaymentRequest, PaymentRecordResponse
@@ -197,3 +199,120 @@ async def get_payment_receipt(payment_id: str, current_user: dict = Depends(get_
         "razorpay_payment_id": payment.get("razorpay_payment_id"),
         "status": payment.get("status")
     }
+
+class RefundRequest(BaseModel):
+    payment_id: str
+    amount_in_inr: Optional[float] = None
+    reason: str = "Admin initiated refund"
+
+@router.get("/config-status")
+async def get_payment_gateway_status(current_user: dict = Depends(get_current_user)):
+    mode = get_razorpay_mode()
+    return {
+        "configured": is_razorpay_configured(),
+        "mode": mode,  # "live", "test", or "unconfigured"
+        "key_id": settings.RAZORPAY_KEY_ID if is_razorpay_configured() else None,
+        "message": (
+            "Razorpay Live Mode active" if mode == "live"
+            else "Razorpay Test Mode active" if mode == "test"
+            else "Razorpay credentials not set in backend .env (running in offline test mode)"
+        )
+    }
+
+@router.get("/reports")
+async def get_payment_reports(
+    period: str = Query("monthly", pattern="^(daily|weekly|monthly)$"),
+    hostel_id: Optional[str] = Query(None),
+    current_user: dict = Depends(require_roles(["super_admin", "warden"]))
+):
+    db = get_database()
+    now = datetime.utcnow()
+    if period == "daily":
+        since = now - timedelta(days=1)
+    elif period == "weekly":
+        since = now - timedelta(days=7)
+    else:
+        since = now - timedelta(days=30)
+
+    query: dict = {"created_at": {"$gte": since}}
+    if current_user.get("role") == "warden" and current_user.get("hostel_id"):
+        query["hostel_id"] = current_user.get("hostel_id")
+    elif hostel_id:
+        query["hostel_id"] = hostel_id
+
+    cursor = db.payments.find(query).sort("created_at", -1)
+    total_captured = 0.0
+    total_refunded = 0.0
+    transactions = []
+    async for p in cursor:
+        p["id"] = str(p["_id"])
+        del p["_id"]
+        if p.get("status") == "captured":
+            total_captured += p.get("amount", 0.0)
+        elif p.get("status") == "refunded":
+            total_refunded += p.get("amount", 0.0)
+        transactions.append(p)
+
+    # Pending dues summary
+    fine_query: dict = {"status": "Pending"}
+    if "hostel_id" in query:
+        fine_query["hostel_id"] = query["hostel_id"]
+    pending_dues = 0.0
+    async for f in db.fines.find(fine_query):
+        pending_dues += f.get("amount", 0.0)
+
+    return {
+        "period": period,
+        "hostel_id": query.get("hostel_id", "ALL"),
+        "total_collected_inr": round(total_captured, 2),
+        "total_refunded_inr": round(total_refunded, 2),
+        "pending_dues_inr": round(pending_dues, 2),
+        "transaction_count": len(transactions),
+        "transactions": transactions
+    }
+
+@router.post("/refund")
+async def process_payment_refund(
+    payload: RefundRequest,
+    current_user: dict = Depends(require_roles(["super_admin"]))
+):
+    db = get_database()
+    payment = await db.payments.find_one({"_id": ObjectId(payload.payment_id)})
+    if not payment:
+        raise HTTPException(status_code=404, detail="Payment record not found")
+    if payment.get("status") == "refunded":
+        raise HTTPException(status_code=400, detail="Payment has already been refunded")
+
+    refund_res = refund_razorpay_payment(
+        payment_id=payment.get("razorpay_payment_id", ""),
+        amount_in_inr=payload.amount_in_inr or payment.get("amount"),
+        notes={"reason": payload.reason, "admin": current_user.get("full_name")}
+    )
+
+    await db.payments.update_one(
+        {"_id": ObjectId(payload.payment_id)},
+        {"$set": {
+            "status": "refunded",
+            "refund_id": refund_res.get("id"),
+            "refund_reason": payload.reason,
+            "refunded_by": current_user.get("full_name"),
+            "refunded_at": datetime.utcnow()
+        }}
+    )
+    if payment.get("fine_id"):
+        await db.fines.update_one(
+            {"_id": ObjectId(payment["fine_id"])},
+            {"$set": {"status": "Pending", "refunded_at": datetime.utcnow()}}
+        )
+
+    await db.audit_logs.insert_one({
+        "action": "payment_refunded",
+        "target_type": "payment",
+        "target_id": payload.payment_id,
+        "actor_id": str(current_user.get("id")),
+        "actor_name": current_user.get("full_name"),
+        "details": {"refund_id": refund_res.get("id"), "amount": payload.amount_in_inr or payment.get("amount"), "reason": payload.reason},
+        "timestamp": datetime.utcnow()
+    })
+
+    return {"success": True, "refund_id": refund_res.get("id"), "message": "Refund processed successfully."}

@@ -34,6 +34,10 @@ import { MessMenuScreen } from '../screens/MessMenuScreen';
 import { NotificationCenterScreen } from '../screens/NotificationCenterScreen';
 import { ProfileScreen } from '../screens/ProfileScreen';
 import { SettingsScreen } from '../screens/SettingsScreen';
+import { StaffManagementScreen } from '../screens/StaffManagementScreen';
+import { StudentManagementScreen } from '../screens/StudentManagementScreen';
+import { AttendanceScheduleScreen } from '../screens/AttendanceScheduleScreen';
+import { PaymentDashboardScreen } from '../screens/PaymentDashboardScreen';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
@@ -82,6 +86,12 @@ export const RootNavigator: React.FC = () => {
         <Stack.Screen name="NotificationCenter" component={NotificationCenterScreen} />
         <Stack.Screen name="Profile" component={ProfileScreen} />
         <Stack.Screen name="Settings" component={SettingsScreen} />
+
+        {/* Admin & Staff Operations */}
+        <Stack.Screen name="StaffManagement" component={StaffManagementScreen} />
+        <Stack.Screen name="StudentManagement" component={StudentManagementScreen} />
+        <Stack.Screen name="AttendanceSchedule" component={AttendanceScheduleScreen} />
+        <Stack.Screen name="PaymentDashboard" component={PaymentDashboardScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );

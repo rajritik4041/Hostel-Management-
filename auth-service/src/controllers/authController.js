@@ -175,14 +175,31 @@ exports.login = async (req, res) => {
     const cleanEmail = email.toLowerCase().trim();
     const user = await User.findOne({ email: cleanEmail });
 
-    if (!user) {
+    if (!user || user.is_deleted) {
       return res.status(401).json({ success: false, message: 'Invalid email or password' });
+    }
+
+    if (user.approval_status === 'pending_approval') {
+      return res.status(403).json({
+        success: false,
+        code: 'PENDING_APPROVAL',
+        message: 'Your staff account is pending Super Admin approval. You cannot log in until approved.'
+      });
+    }
+
+    if (user.approval_status === 'rejected') {
+      return res.status(403).json({
+        success: false,
+        code: 'ACCOUNT_REJECTED',
+        message: 'Your registration request was rejected by administration.'
+      });
     }
 
     if (!user.is_active) {
       return res.status(403).json({
         success: false,
-        message: 'Account has been deactivated. Please contact hostel administration.'
+        code: 'ACCOUNT_INACTIVE',
+        message: 'Account has been deactivated or suspended. Please contact hostel administration.'
       });
     }
 
@@ -191,14 +208,18 @@ exports.login = async (req, res) => {
       return res.status(401).json({ success: false, message: 'Invalid email or password' });
     }
 
-    // Update last login
+    const ipAddress = req.ip || req.connection.remoteAddress;
+    const deviceInfo = req.headers['user-agent'] || 'Mobile Device';
+
+    // Update last login and append to login_history (keep latest 25)
     user.last_login_at = new Date();
+    const history = Array.isArray(user.login_history) ? user.login_history : [];
+    history.unshift({ timestamp: new Date(), ip_address: ipAddress, device_info: deviceInfo });
+    user.login_history = history.slice(0, 25);
     await user.save();
 
     // Generate tokens
     const accessToken = generateAccessToken(user);
-    const ipAddress = req.ip || req.connection.remoteAddress;
-    const deviceInfo = req.headers['user-agent'] || 'Mobile Device';
     const { refreshToken } = await createRefreshSession(user._id, deviceInfo, ipAddress);
 
     return res.status(200).json({
@@ -211,14 +232,19 @@ exports.login = async (req, res) => {
         email: user.email,
         full_name: user.full_name,
         role: user.role,
+        staff_id: user.staff_id,
+        student_id: user.student_id,
         hostel_id: user.hostel_id,
+        assigned_hostels: user.assigned_hostels || [],
         room_number: user.room_number,
+        bed_number: user.bed_number,
         registration_number: user.registration_number,
         employee_id: user.employee_id,
         profile_photo_url: user.profile_photo_url,
         face_reference_photos: user.face_reference_photos || [],
         biometric_consent: user.biometric_consent,
-        permissions: user.permissions
+        permissions: user.permissions,
+        approval_status: user.approval_status
       }
     });
   } catch (error) {
@@ -243,8 +269,8 @@ exports.refreshToken = async (req, res) => {
     const { userId, newRefreshToken } = await verifyAndRotateRefreshToken(refresh_token, deviceInfo, ipAddress);
     const user = await User.findById(userId);
 
-    if (!user || !user.is_active) {
-      return res.status(401).json({ success: false, message: 'User not found or inactive' });
+    if (!user || !user.is_active || user.is_deleted || user.approval_status !== 'approved') {
+      return res.status(401).json({ success: false, message: 'User not found, inactive, or not approved' });
     }
 
     const newAccessToken = generateAccessToken(user);
@@ -310,5 +336,100 @@ exports.getMe = async (req, res) => {
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Server error retrieving profile' });
+  }
+};
+
+/**
+ * Staff Registration (Warden / Assistant Warden) - Enters Pending Approval Workflow
+ */
+exports.registerStaff = async (req, res) => {
+  try {
+    const { email, password, full_name, role, phone_number, hostel_id } = req.body;
+
+    if (!email || !password || !full_name || !role) {
+      return res.status(400).json({
+        success: false,
+        message: 'Full name, email, password, and role are required'
+      });
+    }
+
+    if (!['warden', 'assistant_warden'].includes(role)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Staff registration is only valid for warden or assistant_warden roles'
+      });
+    }
+
+    if (password.length < 8) {
+      return res.status(400).json({
+        success: false,
+        message: 'Password must be at least 8 characters long'
+      });
+    }
+
+    const cleanEmail = email.toLowerCase().trim();
+    const existing = await User.findOne({ email: cleanEmail });
+    if (existing) {
+      return res.status(409).json({
+        success: false,
+        message: 'An account with this email already exists'
+      });
+    }
+
+    const salt = await bcrypt.genSalt(12);
+    const passwordHash = await bcrypt.hash(password, salt);
+
+    // Generate unique Staff ID
+    const year = new Date().getFullYear();
+    const randSuffix = Math.floor(1000 + Math.random() * 9000);
+    const prefix = role === 'warden' ? 'WRD' : 'AWRD';
+    const staffId = `${prefix}-${year}-${randSuffix}`;
+
+    const newStaff = await User.create({
+      email: cleanEmail,
+      password_hash: passwordHash,
+      full_name: full_name.trim(),
+      role,
+      staff_id: staffId,
+      employee_id: staffId,
+      hostel_id: hostel_id || null,
+      assigned_hostels: hostel_id ? [hostel_id] : [],
+      phone_number: phone_number || null,
+      approval_status: 'pending_approval',
+      is_active: false, // Cannot log in until approved by Super Admin
+      is_email_verified: false,
+      permissions: role === 'warden'
+        ? ['manage_rooms', 'manage_attendance', 'manage_complaints', 'manage_leave', 'manage_inventory', 'manage_notices', 'view_students']
+        : ['view_students', 'mark_attendance', 'view_attendance_reports']
+    });
+
+    // Also insert into approval_requests collection
+    const { mongoose } = require('../config/db');
+    await mongoose.connection.collection('approval_requests').insertOne({
+      user_id: newStaff._id.toString(),
+      staff_id: staffId,
+      email: cleanEmail,
+      full_name: newStaff.full_name,
+      role,
+      hostel_id: hostel_id || null,
+      status: 'pending_approval',
+      requested_at: new Date()
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: 'Staff registration submitted! Your account is in PENDING APPROVAL status until Super Admin approves it.',
+      staff: {
+        id: newStaff._id,
+        staff_id: staffId,
+        email: cleanEmail,
+        full_name: newStaff.full_name,
+        role: newStaff.role,
+        approval_status: 'pending_approval'
+      }
+    });
+  } catch (error) {
+    console.error('[registerStaff] Error:', error);
+    return res.status(500).json({ success: false, message: 'Server error during staff registration' });
   }
 };

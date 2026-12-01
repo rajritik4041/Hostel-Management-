@@ -5,14 +5,19 @@ export interface User {
   email: string;
   full_name: string;
   role: UserRole;
+  staff_id?: string | null;
+  student_id?: string | null;
   hostel_id?: string | null;
+  assigned_hostels?: string[];
   room_number?: string | null;
+  bed_number?: string | null;
   registration_number?: string | null;
   employee_id?: string | null;
   phone_number?: string | null;
   profile_photo_url?: string | null;
   face_reference_photos?: string[];
   biometric_consent?: boolean;
+  approval_status?: 'pending_approval' | 'approved' | 'rejected';
   permissions?: string[];
 }
 
@@ -219,7 +224,13 @@ export type RootStackParamList = {
   AttendanceQRGenerator: { sessionId: string; hostelId: string };
   AttendanceScanner: { hostelId: string };
   AttendanceHistory: { studentId?: string; hostelId?: string };
+  AttendanceSchedule: { hostelId?: string };
   FaceEnrollment: undefined;
+  
+  // Admin & Staff Management
+  StaffManagement: undefined;
+  StudentManagement: { hostelId?: string };
+  PaymentDashboard: { hostelId?: string };
   
   // Student Services
   FinesList: undefined;

@@ -34,6 +34,8 @@ from backend.app.api.leave import router as leave_router
 from backend.app.api.mess import router as mess_router
 from backend.app.api.notices import router as notices_router
 from backend.app.api.dashboard import router as dashboard_router
+from backend.app.api.staff import router as staff_router
+from backend.app.api.students import router as students_router
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("hostelos.main")
@@ -106,6 +108,8 @@ app.include_router(leave_router, prefix=api_v1_prefix)
 app.include_router(mess_router, prefix=api_v1_prefix)
 app.include_router(notices_router, prefix=api_v1_prefix)
 app.include_router(dashboard_router, prefix=api_v1_prefix)
+app.include_router(staff_router, prefix=api_v1_prefix)
+app.include_router(students_router, prefix=api_v1_prefix)
 
 if __name__ == "__main__":
     listen_port = int(os.environ.get("PORT", settings.PORT or settings.PORT_BACKEND))

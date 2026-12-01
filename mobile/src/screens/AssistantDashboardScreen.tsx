@@ -64,6 +64,40 @@ export const AssistantDashboardScreen: React.FC = () => {
 
         <Text style={styles.sectionTitle}>Delegated Operations</Text>
         <Card>
+          {(user?.permissions?.includes('set_attendance_schedule') || user?.permissions?.includes('manage_attendance')) && (
+            <>
+              <TouchableOpacity
+                style={styles.menuRow}
+                onPress={() => navigation.navigate('AttendanceSchedule', { hostelId })}
+              >
+                <Text style={styles.menuIcon}>⏰</Text>
+                <View style={styles.menuText}>
+                  <Text style={styles.menuTitle}>Attendance Schedule & Reports</Text>
+                  <Text style={styles.menuDesc}>Configure roll call timings & view hostel reports</Text>
+                </View>
+                <Text style={styles.arrow}>›</Text>
+              </TouchableOpacity>
+              <View style={styles.divider} />
+            </>
+          )}
+
+          {user?.permissions?.includes('view_students') && (
+            <>
+              <TouchableOpacity
+                style={styles.menuRow}
+                onPress={() => navigation.navigate('StudentManagement', { hostelId })}
+              >
+                <Text style={styles.menuIcon}>🎓</Text>
+                <View style={styles.menuText}>
+                  <Text style={styles.menuTitle}>Student Directory</Text>
+                  <Text style={styles.menuDesc}>View assigned hostel students & profiles</Text>
+                </View>
+                <Text style={styles.arrow}>›</Text>
+              </TouchableOpacity>
+              <View style={styles.divider} />
+            </>
+          )}
+
           <TouchableOpacity
             style={styles.menuRow}
             onPress={() => navigation.navigate('RoomList', { hostelId })}

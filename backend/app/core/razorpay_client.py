@@ -11,6 +11,13 @@ def is_razorpay_configured() -> bool:
         settings.RAZORPAY_KEY_ID != "rzp_test_placeholder_key"
     )
 
+def get_razorpay_mode() -> str:
+    if not is_razorpay_configured():
+        return "unconfigured"
+    if settings.RAZORPAY_KEY_ID.startswith("rzp_live_"):
+        return "live"
+    return "test"
+
 def create_razorpay_order(amount_in_inr: float, receipt_id: str, notes: Optional[dict] = None) -> Dict[str, Any]:
     """
     Create a Razorpay order. Amount in INR is converted to paise (x 100).
@@ -77,3 +84,22 @@ def verify_webhook_signature(body: bytes, signature_header: str) -> bool:
     ).hexdigest()
 
     return hmac.compare_digest(expected_signature, signature_header)
+
+def refund_razorpay_payment(payment_id: str, amount_in_inr: Optional[float] = None, notes: Optional[dict] = None) -> Dict[str, Any]:
+    if not is_razorpay_configured() or payment_id.startswith("pay_mock_") or payment_id.startswith("pay_rzp_"):
+        return {
+            "id": f"rfnd_mock_{uuid.uuid4().hex[:12]}",
+            "payment_id": payment_id,
+            "amount": int((amount_in_inr or 0) * 100),
+            "status": "processed",
+            "is_mock": True
+        }
+
+    import razorpay
+    client = razorpay.Client(auth=(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_KEY_SECRET))
+    data: Dict[str, Any] = {"notes": notes or {}}
+    if amount_in_inr is not None:
+        data["amount"] = int(amount_in_inr * 100)
+    refund = client.payment.refund(payment_id, data)
+    refund["is_mock"] = False
+    return refund

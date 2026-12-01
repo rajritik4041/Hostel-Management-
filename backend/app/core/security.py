@@ -55,8 +55,20 @@ async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(s
         try:
             user = await db.users.find_one({"_id": ObjectId(user_id)})
             if user:
+                if user.get("is_deleted") or not user.get("is_active", True):
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail="Account is deactivated or deleted."
+                    )
+                if user.get("approval_status") in ("pending_approval", "rejected"):
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail=f"Account status is '{user.get('approval_status')}'. Access denied."
+                    )
                 user["id"] = str(user["_id"])
                 return user
+        except HTTPException:
+            raise
         except Exception:
             pass
 
@@ -95,3 +107,18 @@ def require_permission(permission_name: str):
             )
         return current_user
     return permission_checker
+
+
+def verify_hostel_access(current_user: dict, target_hostel_id: str) -> None:
+    """Ensure Wardens/Assistant Wardens can only act on their assigned hostel(s)."""
+    role = current_user.get("role")
+    if role == "super_admin":
+        return
+    assigned = list(current_user.get("assigned_hostels") or [])
+    if current_user.get("hostel_id"):
+        assigned.append(current_user["hostel_id"])
+    if target_hostel_id not in assigned:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Access denied: You are not assigned to hostel '{target_hostel_id}'."
+        )

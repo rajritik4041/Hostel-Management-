@@ -45,8 +45,11 @@ async def init_db_indexes():
 
         # Users & Approved Users
         await db.users.create_index("email", unique=True)
+        await db.users.create_index("staff_id", unique=True, sparse=True)
+        await db.users.create_index("student_id", unique=True, sparse=True)
         await db.users.create_index("role")
         await db.users.create_index("hostel_id")
+        await db.users.create_index("approval_status")
         await db.approved_users.create_index("official_email", unique=True)
 
         # Hostels & Rooms
@@ -54,9 +57,12 @@ async def init_db_indexes():
         await db.hostels.create_index("code", unique=True)
         await db.rooms.create_index([("hostel_id", 1), ("room_number", 1)], unique=True)
         await db.room_inventory.create_index([("room_id", 1), ("item_name", 1)])
+        await db.room_allocations.create_index([("student_id", 1), ("is_active", 1)])
 
-        # Geofences
+        # Geofences & Attendance Schedules
         await db.hostel_geofences.create_index("hostel_id", unique=True)
+        await db.attendance_schedules.create_index("hostel_id", unique=True)
+        await db.audit_logs.create_index([("timestamp", -1)])
 
         # Attendance Sessions & Records
         await db.attendance_sessions.create_index([("hostel_id", 1), ("date", 1)])
