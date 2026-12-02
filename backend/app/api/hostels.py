@@ -73,6 +73,13 @@ async def update_hostel(hostel_id: str, payload: HostelUpdate, current_user: dic
         raise HTTPException(status_code=404, detail="Hostel not found")
         
     update_data = {k: v for k, v in payload.model_dump().items() if v is not None}
+    if "code" in update_data and update_data["code"] != doc.get("code"):
+        dup = await db.hostels.find_one({"code": update_data["code"], "hostel_id": {"$ne": hostel_id}})
+        if dup:
+            raise HTTPException(status_code=400, detail="Hostel code already exists")
+    if "total_capacity" in update_data:
+        occupied = doc.get("occupied_beds", 0)
+        update_data["available_beds"] = max(0, update_data["total_capacity"] - occupied)
     update_data["updated_at"] = datetime.utcnow()
     
     await db.hostels.update_one({"hostel_id": hostel_id}, {"$set": update_data})

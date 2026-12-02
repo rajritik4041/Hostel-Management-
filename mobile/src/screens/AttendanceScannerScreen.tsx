@@ -390,7 +390,7 @@ export const AttendanceScannerScreen: React.FC = () => {
   const fetchLiveGPS = async () => {
     setLocVerifying(true);
     setGpsState('GPS_LOADING');
-    setLocationStatus({ is_inside: false, message: 'Fetching live GPS coordinates (up to 25s)...' });
+    setLocationStatus({ is_inside: false, message: 'Fetching live GPS coordinates...' });
     try {
       Geolocation.setRNConfiguration({
         skipPermissionRequests: false,
@@ -413,32 +413,60 @@ export const AttendanceScannerScreen: React.FC = () => {
         }
       }
 
-      const onSuccess = (pos: any) => {
+      let settled = false;
+      let bestAccuracy = Infinity;
+      let fastErr: any = null;
+      let highErr: any = null;
+      let completedCount = 0;
+
+      const handlePosition = (pos: any, isHighAcc: boolean) => {
         const { latitude, longitude, accuracy } = pos.coords;
-        setGpsLatitude(latitude);
-        setGpsLongitude(longitude);
-        setGpsAccuracy(accuracy);
-        verifyLocation(latitude, longitude, accuracy);
+        const acc = typeof accuracy === 'number' ? accuracy : 999;
+        // Accept first fix immediately; upgrade if high-accuracy fix is noticeably better
+        if (!settled || (isHighAcc && acc < bestAccuracy - 5)) {
+          settled = true;
+          bestAccuracy = acc;
+          setGpsLatitude(latitude);
+          setGpsLongitude(longitude);
+          setGpsAccuracy(acc);
+          verifyLocation(latitude, longitude, acc);
+        }
       };
 
+      const handleFailure = (err: any, isHighAcc: boolean) => {
+        if (err?.code === 1 && !settled) {
+          settled = true;
+          setLocVerifying(false);
+          classifyGpsError(err);
+          return;
+        }
+        if (isHighAcc) highErr = err;
+        else fastErr = err;
+        completedCount += 1;
+        if (completedCount >= 2 && !settled) {
+          setLocVerifying(false);
+          classifyGpsError(highErr || fastErr);
+        }
+      };
+
+      // 1. Fast fused/network fix (returns in ~0.5-2s using recent <10s cache)
       Geolocation.getCurrentPosition(
-        onSuccess,
-        (highAccErr) => {
-          if (highAccErr?.code === 1) {
-            setLocVerifying(false);
-            classifyGpsError(highAccErr);
-            return;
-          }
-          Geolocation.getCurrentPosition(
-            onSuccess,
-            (fallbackErr) => {
-              setLocVerifying(false);
-              classifyGpsError(fallbackErr || highAccErr);
-            },
-            { enableHighAccuracy: false, timeout: 15000, maximumAge: 30000 }
-          );
+        (pos) => {
+          completedCount += 1;
+          handlePosition(pos, false);
         },
-        { enableHighAccuracy: true, timeout: 25000, maximumAge: 0 }
+        (err) => handleFailure(err, false),
+        { enableHighAccuracy: false, timeout: 6000, maximumAge: 10000 }
+      );
+
+      // 2. Parallel high-accuracy GPS fix to upgrade accuracy if needed
+      Geolocation.getCurrentPosition(
+        (pos) => {
+          completedCount += 1;
+          handlePosition(pos, true);
+        },
+        (err) => handleFailure(err, true),
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 5000 }
       );
     } catch (e: any) {
       setLocVerifying(false);

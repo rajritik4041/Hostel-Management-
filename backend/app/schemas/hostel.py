@@ -18,6 +18,7 @@ class HostelCreate(HostelBase):
 
 class HostelUpdate(BaseModel):
     name: Optional[str] = None
+    code: Optional[str] = None
     type: Optional[str] = None
     address: Optional[str] = None
     location: Optional[dict] = None

@@ -88,6 +88,13 @@ export const AppButton: React.FC<ButtonProps> = ({
     ...(flatStyle.width !== undefined ? { width: flatStyle.width } : {}),
     ...(flatStyle.alignSelf !== undefined ? { alignSelf: flatStyle.alignSelf } : {}),
   };
+  const {
+    flex: _flex,
+    flexGrow: _flexGrow,
+    flexShrink: _flexShrink,
+    alignSelf: _alignSelf,
+    ...innerStyle
+  } = flatStyle;
 
   return (
     <Animated.View style={[wrapperLayoutStyle, { transform: [{ scale }] }]}>
@@ -106,7 +113,7 @@ export const AppButton: React.FC<ButtonProps> = ({
             borderWidth: 1.5,
             borderColor: disabled ? colors.borderDark : colors.primary,
           },
-          style,
+          innerStyle,
         ]}
       >
         {loading ? (

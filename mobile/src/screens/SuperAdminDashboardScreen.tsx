@@ -99,7 +99,7 @@ export const SuperAdminDashboardScreen: React.FC = () => {
     },
     {
       title: 'Hostel Management',
-      desc: 'Manage Kaveri (Boys), Ganga (Girls), Yamuna (PG) independently',
+      desc: 'Add hostels, edit hostel names/details & set GPS boundaries',
       icon: 'building',
       tint: '#8B5CF6',
       onPress: () => navigation.navigate('HostelList'),
