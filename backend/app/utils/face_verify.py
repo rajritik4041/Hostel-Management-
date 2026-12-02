@@ -97,21 +97,25 @@ def _cosine_nonneg(a: np.ndarray, b: np.ndarray) -> float:
     return max(0.0, min(1.0, sim))
 
 
-def _compare_face_crops(face_a: np.ndarray, face_b: np.ndarray) -> float:
-    # 1. Zero-mean structural pixel similarity
-    va = face_a.astype(np.float32).flatten()
-    vb = face_b.astype(np.float32).flatten()
+def _score_pair(face_a: np.ndarray, face_b: np.ndarray) -> float:
+    # Smooth slightly to reduce camera sensor noise while preserving facial geometry
+    sa = cv2.GaussianBlur(face_a, (3, 3), 0)
+    sb = cv2.GaussianBlur(face_b, (3, 3), 0)
+
+    # 1. Zero-mean structural similarity on 32x32 downsampled crop
+    va = cv2.resize(sa, (32, 32), interpolation=cv2.INTER_AREA).astype(np.float32).flatten()
+    vb = cv2.resize(sb, (32, 32), interpolation=cv2.INTER_AREA).astype(np.float32).flatten()
     va -= va.mean()
     vb -= vb.mean()
     struct_sim = _cosine_nonneg(va, vb)
 
     # 2. Sobel edge-gradient similarity (facial contours: eyes, nose, mouth)
-    ga_x = cv2.Sobel(face_a, cv2.CV_32F, 1, 0, ksize=3)
-    ga_y = cv2.Sobel(face_a, cv2.CV_32F, 0, 1, ksize=3)
-    gb_x = cv2.Sobel(face_b, cv2.CV_32F, 1, 0, ksize=3)
-    gb_y = cv2.Sobel(face_b, cv2.CV_32F, 0, 1, ksize=3)
-    mag_a = cv2.magnitude(ga_x, ga_y).flatten()
-    mag_b = cv2.magnitude(gb_x, gb_y).flatten()
+    ga_x = cv2.Sobel(sa, cv2.CV_32F, 1, 0, ksize=3)
+    ga_y = cv2.Sobel(sa, cv2.CV_32F, 0, 1, ksize=3)
+    gb_x = cv2.Sobel(sb, cv2.CV_32F, 1, 0, ksize=3)
+    gb_y = cv2.Sobel(sb, cv2.CV_32F, 0, 1, ksize=3)
+    mag_a = cv2.resize(cv2.magnitude(ga_x, ga_y), (32, 32), interpolation=cv2.INTER_AREA).flatten()
+    mag_b = cv2.resize(cv2.magnitude(gb_x, gb_y), (32, 32), interpolation=cv2.INTER_AREA).flatten()
     edge_sim = _cosine_nonneg(mag_a, mag_b)
 
     # 3. 4x4 spatial grid intensity histogram similarity
@@ -119,8 +123,8 @@ def _compare_face_crops(face_a: np.ndarray, face_b: np.ndarray) -> float:
     hist_b = []
     for r in range(4):
         for c in range(4):
-            cell_a = face_a[r * 16:(r + 1) * 16, c * 16:(c + 1) * 16]
-            cell_b = face_b[r * 16:(r + 1) * 16, c * 16:(c + 1) * 16]
+            cell_a = sa[r * 16:(r + 1) * 16, c * 16:(c + 1) * 16]
+            cell_b = sb[r * 16:(r + 1) * 16, c * 16:(c + 1) * 16]
             ha = cv2.calcHist([cell_a], [0], None, [8], [0, 256]).flatten()
             hb = cv2.calcHist([cell_b], [0], None, [8], [0, 256]).flatten()
             hist_a.extend(ha)
@@ -128,6 +132,22 @@ def _compare_face_crops(face_a: np.ndarray, face_b: np.ndarray) -> float:
     grid_sim = _cosine_nonneg(np.array(hist_a, dtype=np.float32), np.array(hist_b, dtype=np.float32))
 
     return round(0.40 * struct_sim + 0.40 * edge_sim + 0.20 * grid_sim, 3)
+
+
+def _compare_face_crops(face_a: np.ndarray, face_b: np.ndarray) -> float:
+    # Shift-tolerant alignment across small +/-3px offsets to handle natural head movement
+    best = _score_pair(face_a, face_b)
+    h, w = face_a.shape[:2]
+    for dy in (-3, 0, 3):
+        for dx in (-3, 0, 3):
+            if dx == 0 and dy == 0:
+                continue
+            M = np.float32([[1, 0, dx], [0, 1, dy]])
+            shifted = cv2.warpAffine(face_a, M, (w, h), borderMode=cv2.BORDER_REPLICATE)
+            s = _score_pair(shifted, face_b)
+            if s > best:
+                best = s
+    return best
 
 
 async def verify_live_selfie_against_references(

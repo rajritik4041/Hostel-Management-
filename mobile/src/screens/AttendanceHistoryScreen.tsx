@@ -1,15 +1,20 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, Modal, Alert, RefreshControl } from 'react-native';
-import { useRoute, useNavigation, RouteProp } from '@react-navigation/native';
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  View, Text, StyleSheet, FlatList, TouchableOpacity, Modal, Alert, RefreshControl, ScrollView, Linking
+} from 'react-native';
+import { useRoute, useNavigation, RouteProp, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { RootStackParamList, AttendanceRecord } from '../types';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { RootStackParamList } from '../types';
 import { useAuth } from '../contexts/AuthContext';
 import { mainApi } from '../services/api';
+import { config } from '../config/constants';
 import { Header } from '../components/Header';
 import { Card } from '../components/Card';
 import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
 import { Input } from '../components/Input';
+import { StatWidget } from '../components/StatWidget';
 import { colors } from '../theme/colors';
 
 type HistoryRouteProp = RouteProp<RootStackParamList, 'AttendanceHistory'>;
@@ -18,41 +23,75 @@ export const AttendanceHistoryScreen: React.FC = () => {
   const route = useRoute<HistoryRouteProp>();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { user } = useAuth();
-  const hostelId = route.params?.hostelId;
-
-  const [records, setRecords] = useState<AttendanceRecord[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [correctionModal, setCorrectionModal] = useState(false);
-  const [selectedRecord, setSelectedRecord] = useState<AttendanceRecord | null>(null);
-  const [newStatus, setNewStatus] = useState('present');
-  const [remarks, setRemarks] = useState('');
+  const insets = useSafeAreaInsets();
 
   const isStaff = user?.role === 'warden' || user?.role === 'super_admin' || user?.role === 'assistant_warden';
+  const [selectedHostel, setSelectedHostel] = useState<string>(route.params?.hostelId || user?.hostel_id || '');
+  const [period, setPeriod] = useState<'daily' | 'weekly' | 'monthly'>('daily');
+  const [selectedDate, setSelectedDate] = useState<string>(() => {
+    const now = new Date();
+    const istOffsetMs = 5.5 * 3600 * 1000;
+    return new Date(now.getTime() + istOffsetMs).toISOString().slice(0, 10);
+  });
+  const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const [records, setRecords] = useState<any[]>([]);
+  const [counts, setCounts] = useState<any>({ present: 0, late: 0, absent: 0, excused: 0 });
+  const [loading, setLoading] = useState(false);
+
+  // Manual Correction Modal
+  const [correctionModal, setCorrectionModal] = useState(false);
+  const [selectedRecord, setSelectedRecord] = useState<any>(null);
+  const [newStatus, setNewStatus] = useState('present');
+  const [remarks, setRemarks] = useState('');
 
   const fetchRecords = async () => {
     setLoading(true);
     try {
-      if (isStaff && hostelId) {
-        // Fetch hostel report
-        const res = await mainApi.get(`/attendance/student/me`);
-        setRecords(res.data);
-      } else {
+      if (!isStaff) {
         const res = await mainApi.get('/attendance/student/me');
-        setRecords(res.data);
+        setRecords(res.data || []);
+        return;
       }
-    } catch (e) {
-      console.warn('Error fetching attendance records:', e);
+
+      if (period === 'daily') {
+        const params = new URLSearchParams();
+        params.append('date', selectedDate);
+        if (selectedHostel) params.append('hostel_id', selectedHostel);
+        if (statusFilter !== 'ALL') params.append('status', statusFilter.toLowerCase());
+        if (searchQuery.trim()) params.append('q', searchQuery.trim());
+        const res = await mainApi.get(`/attendance/reports/date-wise?${params.toString()}`);
+        setCounts(res.data?.counts || { present: 0, late: 0, absent: 0, excused: 0 });
+        setRecords(res.data?.rows || []);
+      } else {
+        const params = new URLSearchParams();
+        params.append('period', period);
+        if (selectedHostel) params.append('hostel_id', selectedHostel);
+        if (statusFilter !== 'ALL') params.append('status', statusFilter.toLowerCase());
+        if (searchQuery.trim()) params.append('q', searchQuery.trim());
+        const res = await mainApi.get(`/attendance/reports/summary?${params.toString()}`);
+        setCounts(res.data?.counts || { present: 0, late: 0, absent: 0, excused: 0 });
+        setRecords(res.data?.records || []);
+      }
+    } catch (e: any) {
+      Alert.alert('Report Error', e.response?.data?.detail || 'Could not load attendance records.');
     } finally {
       setLoading(false);
     }
   };
 
-  useEffect(() => {
-    fetchRecords();
-  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      fetchRecords();
+    }, [period, selectedDate, selectedHostel, statusFilter])
+  );
 
   const handleManualCorrection = async () => {
-    if (!selectedRecord) return;
+    if (!selectedRecord || !selectedRecord.has_record && period === 'daily' && String(selectedRecord.id).startsWith('absent_')) {
+      Alert.alert('No Check-In Record', 'Only existing attendance records can be overridden.');
+      return;
+    }
     try {
       await mainApi.post('/attendance/manual-correction', {
         record_id: selectedRecord.id,
@@ -67,35 +106,58 @@ export const AttendanceHistoryScreen: React.FC = () => {
     }
   };
 
-  const renderRecord = ({ item }: { item: AttendanceRecord }) => {
-    const isPresent = item.status === 'present';
-    const isLate = item.status === 'late';
+  const handleExport = (type: 'csv' | 'pdf') => {
+    const qs = selectedHostel ? `?hostel_id=${selectedHostel}&period=${period}` : `?period=${period}`;
+    const url =
+      type === 'csv'
+        ? `${config.apiBaseUrl}/dashboard/export/attendance.csv${selectedHostel ? `?hostel_id=${selectedHostel}` : ''}`
+        : `${config.apiBaseUrl}/attendance/reports/export.pdf${qs}`;
+    Linking.openURL(url).catch(() => Alert.alert('Export', `Report URL: ${url}`));
+  };
+
+  const renderRecord = ({ item }: { item: any }) => {
+    const st = String(item.status || 'present').toLowerCase();
+    const isPresent = st === 'present';
+    const isLate = st === 'late';
+    const isExcused = st === 'excused';
+    const displayName = item.student_name || 'Student';
+    const displayRoll = item.roll_number || item.registration_number || '';
+    const displayTime = item.check_in_time || item.marked_at_ist || (item.marked_at ? `${item.marked_at.substring(11, 16)} UTC` : '--');
 
     return (
       <Card style={styles.card}>
         <View style={styles.row}>
-          <View>
-            <Text style={styles.date}>{item.attendance_date}</Text>
-            <Text style={styles.time}>Marked: {item.marked_at?.substring(11, 16)} UTC</Text>
+          <View style={{ flex: 1, marginRight: 8 }}>
+            {isStaff ? (
+              <Text style={styles.stuTitle}>
+                {displayName} {displayRoll ? `(${displayRoll})` : ''}
+              </Text>
+            ) : null}
+            <Text style={styles.date}>
+              {item.attendance_date} {item.hostel_id ? `• ${item.hostel_id}` : ''}
+            </Text>
+            <Text style={styles.time}>Check-in: {displayTime}</Text>
           </View>
           <Badge
-            label={item.status}
-            variant={isPresent ? 'success' : isLate ? 'warning' : 'danger'}
+            label={st.toUpperCase()}
+            variant={isPresent ? 'success' : isLate ? 'warning' : isExcused ? 'info' : 'danger'}
           />
         </View>
 
-        <View style={styles.verificationRow}>
-          <Text style={styles.verificationText}>
-            ✓ 4-Point GPS Geofence &bull; Dynamic QR ({item.identity_method})
-          </Text>
-        </View>
+        {!isStaff && (
+          <View style={styles.verificationRow}>
+            <Text style={styles.verificationText}>
+              ✓ 4-Point GPS Geofence &bull; {item.identity_method || 'face_geofence'}
+            </Text>
+          </View>
+        )}
 
-        {isStaff ? (
+        {isStaff && !String(item.id).startsWith('absent_') ? (
           <TouchableOpacity
             style={styles.correctBtn}
             onPress={() => {
               setSelectedRecord(item);
-              setNewStatus(item.status);
+              setNewStatus(st);
               setRemarks('');
               setCorrectionModal(true);
             }}
@@ -109,14 +171,107 @@ export const AttendanceHistoryScreen: React.FC = () => {
 
   return (
     <View style={styles.container}>
-      <Header title="Attendance Records" onBack={() => navigation.goBack()} />
+      <Header
+        title={isStaff ? 'Attendance Reports' : 'My Attendance History'}
+        subtitle={isStaff ? `${period.toUpperCase()} • ${selectedHostel || 'All Hostels'}` : 'IST Roll Call Records'}
+        onBack={() => navigation.goBack()}
+      />
 
       <FlatList
         data={records}
-        keyExtractor={(item) => item.id}
+        keyExtractor={(item) => String(item.id)}
         renderItem={renderRecord}
-        contentContainerStyle={styles.list}
+        contentContainerStyle={[styles.list, { paddingBottom: Math.max(insets.bottom, 20) + 32 }]}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={fetchRecords} colors={[colors.primary]} />}
+        ListHeaderComponent={
+          isStaff ? (
+            <View style={styles.reportHeader}>
+              {/* Period Tabs */}
+              <View style={styles.periodRow}>
+                {(['daily', 'weekly', 'monthly'] as const).map((p) => (
+                  <TouchableOpacity
+                    key={p}
+                    style={[styles.periodBtn, period === p && styles.periodBtnActive]}
+                    onPress={() => setPeriod(p)}
+                  >
+                    <Text style={[styles.periodTxt, period === p && styles.periodTxtActive]}>{p.toUpperCase()}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              {/* Date + Search */}
+              <View style={{ paddingHorizontal: 16 }}>
+                {period === 'daily' && (
+                  <Input
+                    label="Date (IST YYYY-MM-DD)"
+                    value={selectedDate}
+                    onChangeText={setSelectedDate}
+                    placeholder="2026-12-02"
+                  />
+                )}
+                <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                  <Input
+                    placeholder="Search name or roll number..."
+                    value={searchQuery}
+                    onChangeText={setSearchQuery}
+                    style={{ flex: 1, marginBottom: 0 }}
+                  />
+                  <TouchableOpacity style={styles.searchGoBtn} onPress={fetchRecords}>
+                    <Text style={styles.searchGoTxt}>Go</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              {/* Hostel Filter */}
+              {user?.role === 'super_admin' && (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+                  {['', 'hostel-bh1', 'hostel-gh1', 'hostel-pg1'].map((hid) => (
+                    <TouchableOpacity
+                      key={hid || 'all'}
+                      style={[styles.filterChip, selectedHostel === hid && styles.filterChipActive]}
+                      onPress={() => setSelectedHostel(hid)}
+                    >
+                      <Text style={[styles.filterTxt, selectedHostel === hid && styles.filterTxtActive]}>
+                        {hid || 'All Hostels'}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              )}
+
+              {/* Status Filter */}
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+                {['ALL', 'PRESENT', 'LATE', 'ABSENT', 'EXCUSED'].map((st) => (
+                  <TouchableOpacity
+                    key={st}
+                    style={[styles.filterChip, statusFilter === st && styles.filterChipActive]}
+                    onPress={() => setStatusFilter(st)}
+                  >
+                    <Text style={[styles.filterTxt, statusFilter === st && styles.filterTxtActive]}>{st}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+
+              {/* Summary Stats */}
+              <View style={styles.statsRow}>
+                <StatWidget label="Present" value={counts.present || 0} color={colors.success} />
+                <StatWidget label="Late" value={counts.late || 0} color={colors.warning} />
+                <StatWidget label="Absent" value={counts.absent || 0} color={colors.error} />
+                <StatWidget label="Excused" value={counts.excused || 0} color={colors.primary} />
+              </View>
+
+              {/* Export Buttons */}
+              <View style={styles.exportRow}>
+                <TouchableOpacity style={styles.exportBtn} onPress={() => handleExport('csv')}>
+                  <Text style={styles.exportTxt}>⬇ Export CSV</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.exportBtn} onPress={() => handleExport('pdf')}>
+                  <Text style={styles.exportTxt}>📄 Export PDF</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ) : undefined
+        }
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
             <Text style={styles.emptyIcon}>📋</Text>
@@ -134,7 +289,7 @@ export const AttendanceHistoryScreen: React.FC = () => {
             <Text style={styles.modalSub}>Date: {selectedRecord?.attendance_date}</Text>
 
             <View style={styles.statusChips}>
-              {['present', 'late', 'excused', 'rejected'].map((s) => (
+              {['present', 'late', 'excused', 'absent'].map((s) => (
                 <TouchableOpacity
                   key={s}
                   style={[styles.chip, newStatus === s && styles.chipActive]}
@@ -164,122 +319,46 @@ export const AttendanceHistoryScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  list: {
-    paddingVertical: 10,
-  },
-  card: {
-    padding: 16,
-  },
-  row: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  date: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  time: {
-    fontSize: 12,
-    color: colors.textMuted,
-    marginTop: 2,
-  },
-  verificationRow: {
-    backgroundColor: colors.surfaceSubtle,
-    padding: 8,
-    borderRadius: 8,
-    marginTop: 10,
-  },
-  verificationText: {
-    fontSize: 11,
-    color: colors.textSecondary,
-    fontWeight: '500',
-  },
-  correctBtn: {
-    alignSelf: 'flex-end',
-    marginTop: 8,
-  },
-  correctText: {
-    fontSize: 12,
-    color: colors.primary,
-    fontWeight: '700',
-  },
-  emptyContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 40,
-  },
-  emptyIcon: {
-    fontSize: 48,
-    marginBottom: 12,
-  },
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  emptyDesc: {
-    fontSize: 13,
-    color: colors.textMuted,
-    textAlign: 'center',
-    marginTop: 6,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'center',
-    padding: 20,
-  },
-  modalBox: {
-    backgroundColor: colors.surface,
-    borderRadius: 16,
-    padding: 20,
-    elevation: 5,
-  },
-  modalTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  modalSub: {
-    fontSize: 12,
-    color: colors.textMuted,
-    marginBottom: 14,
-  },
-  statusChips: {
-    flexDirection: 'row',
-    marginBottom: 12,
-  },
-  chip: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: colors.border,
-    marginRight: 6,
-    backgroundColor: colors.surfaceSubtle,
-  },
-  chipActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  chipText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.textSecondary,
-    textTransform: 'capitalize',
-  },
-  chipTextActive: {
-    color: colors.textInverse,
-  },
-  modalBtns: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 12,
-  },
+  container: { flex: 1, backgroundColor: colors.background },
+  list: { paddingVertical: 10 },
+  reportHeader: { marginBottom: 8 },
+  periodRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, marginBottom: 10 },
+  periodBtn: { flex: 1, paddingVertical: 9, borderRadius: 10, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: 'center' },
+  periodBtnActive: { backgroundColor: colors.navy, borderColor: colors.navy },
+  periodTxt: { fontSize: 12, fontWeight: '700', color: colors.textSecondary },
+  periodTxtActive: { color: '#FFF' },
+  searchGoBtn: { backgroundColor: colors.primary, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 10 },
+  searchGoTxt: { color: '#FFF', fontWeight: '700', fontSize: 13 },
+  filterRow: { paddingHorizontal: 16, gap: 6, marginTop: 8 },
+  filterChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  filterChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  filterTxt: { fontSize: 11, fontWeight: '700', color: colors.textSecondary },
+  filterTxtActive: { color: '#FFF' },
+  statsRow: { flexDirection: 'row', paddingHorizontal: 10, marginTop: 10, gap: 2 },
+  exportRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, marginTop: 8 },
+  exportBtn: { flex: 1, paddingVertical: 8, borderRadius: 8, backgroundColor: colors.surfaceSubtle, borderWidth: 1, borderColor: colors.border, alignItems: 'center' },
+  exportTxt: { fontSize: 12, fontWeight: '700', color: colors.navy },
+  card: { padding: 14 },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
+  stuTitle: { fontSize: 15, fontWeight: '700', color: colors.textPrimary, marginBottom: 2 },
+  date: { fontSize: 13, fontWeight: '600', color: colors.textSecondary },
+  time: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
+  verificationRow: { marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.border },
+  verificationText: { fontSize: 12, color: colors.success, fontWeight: '600' },
+  correctBtn: { marginTop: 10, backgroundColor: colors.surfaceSubtle, padding: 8, borderRadius: 8, alignItems: 'center' },
+  correctText: { fontSize: 12, color: colors.primary, fontWeight: '700' },
+  emptyContainer: { alignItems: 'center', justifyContent: 'center', padding: 40 },
+  emptyIcon: { fontSize: 48, marginBottom: 12 },
+  emptyTitle: { fontSize: 16, fontWeight: '700', color: colors.textPrimary },
+  emptyDesc: { fontSize: 13, color: colors.textMuted, textAlign: 'center', marginTop: 6 },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.5)', justifyContent: 'center', padding: 20 },
+  modalBox: { backgroundColor: colors.surface, borderRadius: 16, padding: 20 },
+  modalTitle: { fontSize: 18, fontWeight: '700', color: colors.textPrimary },
+  modalSub: { fontSize: 13, color: colors.textMuted, marginTop: 2, marginBottom: 12 },
+  statusChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 },
+  chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceSubtle },
+  chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  chipText: { fontSize: 12, fontWeight: '600', color: colors.textSecondary, textTransform: 'capitalize' },
+  chipTextActive: { color: '#FFFFFF' },
+  modalBtns: { flexDirection: 'row', gap: 10, marginTop: 8 },
 });

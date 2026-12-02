@@ -90,7 +90,7 @@ async def get_warden_dashboard(current_user: dict = Depends(require_roles(["supe
     total_students = await db.users.count_documents({"hostel_id": hostel_id, "role": "student"})
     total_rooms = await db.rooms.count_documents({"hostel_id": hostel_id})
     
-    today_str = datetime.utcnow().strftime("%Y-%m-%d")
+    today_str = datetime.now(IST_TZ).strftime("%Y-%m-%d")
     today_present = await db.attendance_records.count_documents({"hostel_id": hostel_id, "attendance_date": today_str, "status": "present"})
     today_late = await db.attendance_records.count_documents({"hostel_id": hostel_id, "attendance_date": today_str, "status": "late"})
     
@@ -127,7 +127,7 @@ async def get_student_dashboard(current_user: dict = Depends(get_current_user)):
     student_id = str(current_user["id"])
     hostel_id = current_user.get("hostel_id") or "hostel-bh1"
     
-    today_str = datetime.utcnow().strftime("%Y-%m-%d")
+    today_str = datetime.now(IST_TZ).strftime("%Y-%m-%d")
     today_record = await db.attendance_records.find_one({"student_id": student_id, "attendance_date": today_str})
     
     # Attendance percentage calculation

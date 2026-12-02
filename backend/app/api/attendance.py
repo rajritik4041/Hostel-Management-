@@ -3,8 +3,10 @@ import secrets
 from typing import List, Optional, Dict, Any
 from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Depends, HTTPException, status, Query, Response
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from bson import ObjectId
+from pymongo.errors import DuplicateKeyError
 
 from backend.app.core.config import settings
 from backend.app.core.database import get_database
@@ -181,18 +183,18 @@ async def verify_student_location(
                 message="GPS location sample is stale. Please fetch a fresh location."
             )
 
-    # 4. Point-in-polygon + 2km radius verification
+    # 4. Strict 4-Point Polygon Verification (no circular radius override)
     polygon_coords = geofence_doc["geofence"]["coordinates"][0]
     # student point: (longitude, latitude)
     point = (payload.longitude, payload.latitude)
     
-    # Calculate distance to polygon center (handle both closed 5-pt and open 4-pt polygons)
+    # Calculate distance to polygon center for diagnostic display
     unique_pts = polygon_coords[:-1] if len(polygon_coords) > 1 and polygon_coords[0] == polygon_coords[-1] else polygon_coords
     center_lon = sum(p[0] for p in unique_pts) / len(unique_pts)
     center_lat = sum(p[1] for p in unique_pts) / len(unique_pts)
     distance = haversine_distance(payload.latitude, payload.longitude, center_lat, center_lon)
 
-    inside = point_in_polygon(point, polygon_coords) or (distance <= settings.GEOFENCE_MAX_RADIUS_METERS)
+    inside = point_in_polygon(point, polygon_coords)
     
     if inside:
         return VerifyLocationResponse(
@@ -208,7 +210,7 @@ async def verify_student_location(
             status="outside_boundary",
             distance_to_boundary_meters=distance,
             accuracy_ok=True,
-            message=f"You are outside the hostel boundary (approx {distance:.0f}m from hostel center; allowed radius is {settings.GEOFENCE_MAX_RADIUS_METERS:.0f}m). Attendance must be marked within hostel premises."
+            message=f"You are outside the 4-point hostel boundary (approx {distance:.0f}m from hostel center). Attendance must be marked within hostel premises."
         )
 
 # ==========================================
@@ -424,19 +426,99 @@ async def get_active_session(
         "session": session_data
     }
 
+def _get_business_attendance_date(session: dict, ist_now: datetime) -> str:
+    """Compute Asia/Kolkata business date, keeping overnight sessions (e.g. 22:00-02:00) on the start date."""
+    start_time = session.get("start_time", "00:00")
+    end_time = session.get("end_time", "23:59")
+    cur_hm = ist_now.strftime("%H:%M")
+    if start_time > end_time and cur_hm <= end_time:
+        return (ist_now - timedelta(days=1)).strftime("%Y-%m-%d")
+    return ist_now.strftime("%Y-%m-%d")
+
+
+async def finalize_absent_for_session(db, session: dict) -> dict:
+    """Idempotently mark absent (or excused if on approved leave) for students who did not check in."""
+    session_id = str(session["_id"])
+    hostel_id = session.get("hostel_id")
+    att_date = session.get("date") or get_ist_now().strftime("%Y-%m-%d")
+
+    existing_ids = set()
+    async for rec in db.attendance_records.find({"session_id": session_id, "attendance_date": att_date}):
+        existing_ids.add(str(rec.get("student_id")))
+
+    marked_absent = 0
+    marked_excused = 0
+    async for stu in db.users.find({"role": "student", "hostel_id": hostel_id, "is_deleted": {"$ne": True}, "is_active": {"$ne": False}}):
+        sid = str(stu["_id"])
+        if sid in existing_ids:
+            continue  # Never overwrite PRESENT, LATE, or EXCUSED
+
+        # Check approved leave
+        leave_doc = await db.leave_requests.find_one({
+            "student_id": sid,
+            "status": "Approved",
+        })
+        rec_status = "excused" if leave_doc else "absent"
+        doc = {
+            "student_id": sid,
+            "student_name": stu.get("full_name"),
+            "registration_number": stu.get("registration_number"),
+            "hostel_id": hostel_id,
+            "session_id": session_id,
+            "attendance_date": att_date,
+            "timezone": "Asia/Kolkata",
+            "status": rec_status,
+            "marked_at": datetime.utcnow(),
+            "marked_at_ist": get_ist_now().strftime("%Y-%m-%d %H:%M:%S"),
+            "marked_by": "System Auto-Finalize",
+            "location": {"verified_inside_geofence": False},
+            "qr_verified": False,
+            "identity_verification": {"status": "not_applicable", "method": "session_close_finalize", "score": 0.0},
+            "verification_flags": ["auto_finalized_on_session_close"],
+        }
+        try:
+            await db.attendance_records.update_one(
+                {"student_id": sid, "hostel_id": hostel_id, "session_id": session_id, "attendance_date": att_date},
+                {"$setOnInsert": doc},
+                upsert=True,
+            )
+            if rec_status == "excused":
+                marked_excused += 1
+            else:
+                marked_absent += 1
+        except DuplicateKeyError:
+            pass
+
+    if marked_absent > 0:
+        await db.attendance_sessions.update_one(
+            {"_id": ObjectId(session_id)},
+            {"$inc": {"total_absent": marked_absent}},
+        )
+    return {"marked_absent": marked_absent, "marked_excused": marked_excused}
+
+
 @router.post("/sessions/{session_id}/close")
 async def close_attendance_session(
     session_id: str,
     current_user: dict = Depends(require_roles(["super_admin", "warden", "assistant_warden"]))
 ):
     db = get_database()
+    session = await db.attendance_sessions.find_one({"_id": ObjectId(session_id)})
+    if not session:
+        raise HTTPException(status_code=404, detail="Attendance session not found")
+
     await db.attendance_sessions.update_one(
         {"_id": ObjectId(session_id)},
         {"$set": {"is_active": False, "closed_at": datetime.utcnow()}}
     )
     # Invalidate all QR tokens for this session
     await db.attendance_qr_tokens.delete_many({"session_id": session_id})
-    return {"success": True, "message": "Attendance session closed successfully."}
+    finalize_res = await finalize_absent_for_session(db, session)
+    return {
+        "success": True,
+        "message": "Attendance session closed and absent/excused statuses finalized.",
+        **finalize_res,
+    }
 
 @router.post("/qr/generate", response_model=QRTokenResponse)
 async def generate_attendance_qr(
@@ -518,6 +600,56 @@ async def verify_student_face_endpoint(
     }
 
 
+@router.get("/status/me")
+async def get_my_session_attendance_status(
+    hostel_id: Optional[str] = Query(None),
+    current_user: dict = Depends(get_current_user)
+):
+    """Check if the logged-in student already marked attendance for today's active session (IST)."""
+    db = get_database()
+    student_id = str(current_user["id"])
+    hid = hostel_id or current_user.get("hostel_id")
+    if not hid:
+        return {"already_marked": False, "session_id": None, "record": None}
+
+    session = await db.attendance_sessions.find_one(
+        {"hostel_id": hid, "is_active": True},
+        sort=[("created_at", -1)],
+    )
+    if not session:
+        return {"already_marked": False, "session_id": None, "record": None}
+
+    ist_now = get_ist_now()
+    business_date = _get_business_attendance_date(session, ist_now)
+    session_id = str(session["_id"])
+
+    existing = await db.attendance_records.find_one({
+        "student_id": student_id,
+        "hostel_id": hid,
+        "session_id": session_id,
+        "attendance_date": business_date,
+    })
+    if not existing:
+        return {
+            "already_marked": False,
+            "session_id": session_id,
+            "attendance_date": business_date,
+            "record": None,
+        }
+    return {
+        "already_marked": True,
+        "session_id": session_id,
+        "attendance_date": business_date,
+        "record": {
+            "id": str(existing["_id"]),
+            "status": existing.get("status", "present"),
+            "marked_at": existing.get("marked_at"),
+            "marked_at_ist": existing.get("marked_at_ist"),
+            "attendance_date": existing.get("attendance_date"),
+        },
+    }
+
+
 @router.post("/mark", response_model=AttendanceRecordResponse)
 async def mark_student_attendance(
     payload: MarkAttendanceRequest,
@@ -527,9 +659,15 @@ async def mark_student_attendance(
     student_id = str(current_user["id"])
     
     # 1. Verify Session is active
-    session = await db.attendance_sessions.find_one({"_id": ObjectId(payload.session_id), "is_active": True})
+    try:
+        session = await db.attendance_sessions.find_one({"_id": ObjectId(payload.session_id), "is_active": True})
+    except Exception:
+        session = None
     if not session:
-        raise HTTPException(status_code=400, detail="Attendance session has ended or is closed.")
+        return JSONResponse(
+            status_code=400,
+            content={"code": "SESSION_NOT_ACTIVE", "detail": "Attendance session has ended or is closed."},
+        )
         
     # 2. Flexible Time Window Validation (Asia/Kolkata + Midnight Wrap Support)
     ist_now = get_ist_now()
@@ -539,9 +677,12 @@ async def mark_student_attendance(
 
     if start_time and end_time:
         if not is_time_in_window(current_time_str, start_time, end_time):
-            raise HTTPException(
+            return JSONResponse(
                 status_code=403,
-                detail=f"Attendance window closed. Roll call is permitted between {start_time} and {end_time} IST. (Current IST time: {current_time_str})"
+                content={
+                    "code": "WINDOW_CLOSED",
+                    "detail": f"Attendance window closed. Roll call is permitted between {start_time} and {end_time} IST. (Current IST time: {current_time_str})",
+                },
             )
             
     # 3. If optional QR token was provided, verify it (legacy fallback)
@@ -578,22 +719,37 @@ async def mark_student_attendance(
             capture_source=payload.capture_source,
         )
         if not verified:
-            raise HTTPException(status_code=403, detail=verify_msg)
+            return JSONResponse(
+                status_code=403,
+                content={"code": "FACE_MISMATCH", "detail": verify_msg},
+            )
         verification_method = "face_geofence"
         verification_status = "verified"
         liveness_method = "opencv_face_detection_and_1to1_match"
 
-    # 5. Check duplicate attendance for this session & date
-    local_date_str = session.get("date") or ist_now.strftime("%Y-%m-%d")
+    # 5. Check duplicate attendance for (student_id, hostel_id, session_id, business_date)
+    local_date_str = _get_business_attendance_date(session, ist_now)
     existing_record = await db.attendance_records.find_one({
         "student_id": student_id,
+        "hostel_id": payload.hostel_id,
         "session_id": payload.session_id,
         "attendance_date": local_date_str,
     })
     if existing_record:
-        raise HTTPException(status_code=409, detail="Attendance has already been marked for today's session.")
+        return JSONResponse(
+            status_code=409,
+            content={
+                "code": "ALREADY_MARKED",
+                "detail": f"Your attendance for this session has already been recorded ({existing_record.get('status', 'present').upper()} at {existing_record.get('marked_at_ist', '')} IST).",
+                "existing_record": {
+                    "status": existing_record.get("status"),
+                    "marked_at_ist": existing_record.get("marked_at_ist"),
+                    "attendance_date": existing_record.get("attendance_date"),
+                },
+            },
+        )
         
-    # 6. Check Geofence (4-Point Polygon Boundary)
+    # 6. Check Geofence (Strict 4-Point Polygon Boundary)
     loc_verify = await verify_student_location(
         VerifyLocationRequest(
             hostel_id=payload.hostel_id,
@@ -606,7 +762,13 @@ async def mark_student_attendance(
     )
     
     if not loc_verify.is_inside:
-        raise HTTPException(status_code=403, detail=f"Location verification failed: {loc_verify.message}")
+        return JSONResponse(
+            status_code=403,
+            content={
+                "code": "OUTSIDE_GEOFENCE",
+                "detail": f"Location verification failed: {loc_verify.message}",
+            },
+        )
         
     # Determine status (present or late) using IST and overnight awareness
     attendance_status = "present"
@@ -635,14 +797,27 @@ async def mark_student_attendance(
         "identity_verification": {
             "status": verification_status,
             "method": verification_method,
-            "score": payload.face_verification_score or (0.0 if payload.manual_fallback else 0.95),
+            "liveness_method": liveness_method,
+            "liveness_verified": not payload.manual_fallback,
+            "score": face_score if face_score is not None else (0.0 if payload.manual_fallback else 0.95),
             "face_references_count": len(face_refs),
             "live_photo_captured": bool(payload.face_image)
         },
-        "verification_flags": ["manual_fallback_used"] if payload.manual_fallback else []
+        "verification_flags": ["manual_fallback_used"] if payload.manual_fallback else [],
+        "created_at": datetime.utcnow(),
+        "updated_at": datetime.utcnow(),
     }
     
-    res = await db.attendance_records.insert_one(record_doc)
+    try:
+        res = await db.attendance_records.insert_one(record_doc)
+    except DuplicateKeyError:
+        return JSONResponse(
+            status_code=409,
+            content={
+                "code": "ALREADY_MARKED",
+                "detail": "Your attendance for this session has already been recorded.",
+            },
+        )
     record_doc["id"] = str(res.inserted_id)
     
     # Increment session counters
@@ -743,41 +918,123 @@ async def manual_attendance_correction(
 async def get_attendance_summary_report(
     hostel_id: Optional[str] = Query(None),
     period: str = Query("daily", pattern="^(daily|weekly|monthly)$"),
+    date: Optional[str] = Query(None, description="Specific IST date YYYY-MM-DD"),
+    status_filter: Optional[str] = Query(None, alias="status"),
+    q: Optional[str] = Query(None),
+    page: int = Query(1, ge=1),
+    limit: int = Query(100, ge=1, le=500),
     current_user: dict = Depends(require_roles(["super_admin", "warden", "assistant_warden"]))
 ):
     db = get_database()
     ist_now = get_ist_now()
-    if period == "daily":
-        start_date = ist_now.strftime("%Y-%m-%d")
-    elif period == "weekly":
-        start_date = (ist_now - timedelta(days=7)).strftime("%Y-%m-%d")
+    if date:
+        start_date = date
+        end_date = date
+        query: Dict[str, Any] = {"attendance_date": date}
     else:
-        start_date = (ist_now - timedelta(days=30)).strftime("%Y-%m-%d")
+        if period == "daily":
+            start_date = ist_now.strftime("%Y-%m-%d")
+        elif period == "weekly":
+            start_date = (ist_now - timedelta(days=7)).strftime("%Y-%m-%d")
+        else:
+            start_date = (ist_now - timedelta(days=30)).strftime("%Y-%m-%d")
+        end_date = ist_now.strftime("%Y-%m-%d")
+        query = {"attendance_date": {"$gte": start_date}}
 
-    query: Dict[str, Any] = {"attendance_date": {"$gte": start_date}}
     if current_user.get("role") in ("warden", "assistant_warden") and current_user.get("hostel_id"):
         query["hostel_id"] = current_user.get("hostel_id")
     elif hostel_id:
         query["hostel_id"] = hostel_id
 
+    if status_filter:
+        query["status"] = status_filter.lower()
+    if q and q.strip():
+        regex = {"$regex": q.strip(), "$options": "i"}
+        query["$or"] = [{"student_name": regex}, {"registration_number": regex}]
+
     cursor = db.attendance_records.find(query).sort("marked_at", -1)
     records = []
     counts = {"present": 0, "late": 0, "absent": 0, "pending_verification": 0, "excused": 0}
     async for r in cursor:
-        st = r.get("status", "present")
+        st = str(r.get("status", "present")).lower()
         counts[st] = counts.get(st, 0) + 1
         r["id"] = str(r["_id"])
         del r["_id"]
         records.append(r)
 
+    start_idx = (page - 1) * limit
+    paged = records[start_idx : start_idx + limit]
+
     return {
         "period": period,
         "from_date": start_date,
-        "to_date": ist_now.strftime("%Y-%m-%d"),
+        "to_date": end_date,
         "hostel_id": query.get("hostel_id", "ALL"),
         "counts": counts,
         "total_records": len(records),
-        "records": records[:100]
+        "page": page,
+        "limit": limit,
+        "records": paged
+    }
+
+
+@router.get("/reports/date-wise")
+async def get_date_wise_attendance_table(
+    date: Optional[str] = Query(None, description="IST date YYYY-MM-DD"),
+    hostel_id: Optional[str] = Query(None),
+    status_filter: Optional[str] = Query(None, alias="status"),
+    q: Optional[str] = Query(None),
+    current_user: dict = Depends(require_roles(["super_admin", "warden", "assistant_warden"]))
+):
+    """Return full student roster for a given date with check-in time and Present/Late/Absent/Excused status."""
+    db = get_database()
+    target_date = date or get_ist_now().strftime("%Y-%m-%d")
+
+    stu_query: Dict[str, Any] = {"role": "student", "is_deleted": {"$ne": True}}
+    if current_user.get("role") in ("warden", "assistant_warden") and current_user.get("hostel_id"):
+        stu_query["hostel_id"] = current_user.get("hostel_id")
+    elif hostel_id:
+        stu_query["hostel_id"] = hostel_id
+
+    if q and q.strip():
+        regex = {"$regex": q.strip(), "$options": "i"}
+        stu_query["$or"] = [{"full_name": regex}, {"registration_number": regex}, {"student_id": regex}]
+
+    rec_query: Dict[str, Any] = {"attendance_date": target_date}
+    if "hostel_id" in stu_query:
+        rec_query["hostel_id"] = stu_query["hostel_id"]
+
+    rec_by_student: Dict[str, dict] = {}
+    async for r in db.attendance_records.find(rec_query):
+        rec_by_student[str(r.get("student_id"))] = r
+
+    rows = []
+    counts = {"present": 0, "late": 0, "absent": 0, "excused": 0}
+    async for stu in db.users.find(stu_query).sort("full_name", 1):
+        sid = str(stu["_id"])
+        rec = rec_by_student.get(sid)
+        st = str(rec.get("status", "absent")).lower() if rec else "absent"
+        counts[st] = counts.get(st, 0) + 1
+        if status_filter and st != status_filter.lower():
+            continue
+        rows.append({
+            "id": str(rec["_id"]) if rec else f"absent_{sid}_{target_date}",
+            "student_id": sid,
+            "roll_number": stu.get("registration_number") or stu.get("student_id") or "-",
+            "student_name": stu.get("full_name"),
+            "hostel_id": stu.get("hostel_id"),
+            "attendance_date": target_date,
+            "check_in_time": rec.get("marked_at_ist") if rec else "--",
+            "status": st,
+            "has_record": bool(rec),
+        })
+
+    return {
+        "date": target_date,
+        "hostel_id": stu_query.get("hostel_id", "ALL"),
+        "counts": counts,
+        "total_students": len(rows),
+        "rows": rows,
     }
 
 @router.get("/reports/export.pdf")

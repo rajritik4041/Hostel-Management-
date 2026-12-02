@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, Alert, ActivityIndicator, TouchableOpacity, Image, PermissionsAndroid, Platform
 } from 'react-native';
@@ -65,11 +65,27 @@ export const AttendanceScannerScreen: React.FC = () => {
   const [faceVerified, setFaceVerified] = useState(false);
   const [faceVerifyMessage, setFaceVerifyMessage] = useState<string>('');
   const [faceAngleStatus, setFaceAngleStatus] = useState<'Ready' | 'Captured' | 'Verifying'>('Ready');
+  const [alreadyMarkedRecord, setAlreadyMarkedRecord] = useState<any>(null);
+  const submittingRef = useRef(false);
 
   useEffect(() => {
     fetchActiveSession();
+    checkAlreadyMarked();
     fetchLiveGPS();
   }, [hostelId]);
+
+  const checkAlreadyMarked = async () => {
+    try {
+      const res = await mainApi.get(`/attendance/status/me?hostel_id=${hostelId}`);
+      if (res.data?.already_marked && res.data?.record) {
+        setAlreadyMarkedRecord(res.data.record);
+      } else {
+        setAlreadyMarkedRecord(null);
+      }
+    } catch (e) {
+      // ignore
+    }
+  };
 
   const fetchActiveSession = async () => {
     try {
@@ -240,6 +256,11 @@ export const AttendanceScannerScreen: React.FC = () => {
       setFaceVerified(true);
       setFaceVerifyMessage(res.data?.message || 'Face verified!');
       setFaceAngleStatus('Captured');
+
+      // Automatic attendance submission once all conditions pass
+      if (activeSession && isWindowOpen && gpsState === 'INSIDE_PERIMETER' && !alreadyMarkedRecord) {
+        await submitAttendancePayload(imageDataUri, capIso);
+      }
     } catch (e: any) {
       const detail = e.response?.data?.detail || 'Face verification failed. Please retake a clear single-face selfie.';
       setFaceVerified(false);
@@ -294,44 +315,16 @@ export const AttendanceScannerScreen: React.FC = () => {
     }
   };
 
-  const handleMarkAttendance = async () => {
-    if (!capturedSelfie || !faceVerified) {
-      Alert.alert(
-        'Face Verification Required',
-        faceVerifyMessage || 'Please snap a fresh single-face selfie and pass face verification before marking attendance.'
-      );
+  const submitAttendancePayload = async (selfieOverride?: string, capAtOverride?: string) => {
+    if (submittingRef.current || alreadyMarkedRecord) return;
+    if (!activeSession || !isWindowOpen || !locationStatus?.is_inside || gpsLatitude === null || gpsLongitude === null) {
       return;
     }
+    const useSelfie = selfieOverride || capturedSelfie;
+    const useCapAt = capAtOverride || capturedAt || new Date().toISOString();
+    if (!useSelfie) return;
 
-    if (!activeSession) {
-      Alert.alert('No Session Active', 'Hostel administration has not scheduled an active roll call session today.');
-      return;
-    }
-
-    if (!isWindowOpen) {
-      Alert.alert(
-        'Window Closed',
-        `Attendance can ONLY be marked inside the admin-fixed window (${sessionStartTime} - ${sessionEndTime}). Please check back during roll call hours.`
-      );
-      return;
-    }
-
-    if (!locationStatus?.is_inside || gpsLatitude === null || gpsLongitude === null) {
-      Alert.alert(
-        'Outside Hostel Boundary',
-        'You must be physically present inside the 4-point hostel perimeter boundary to mark attendance.'
-      );
-      return;
-    }
-
-    if (!capturedSelfie) {
-      Alert.alert(
-        'Live Selfie Required',
-        'Please tap "Snap Fresh Live Selfie" to capture your live front-camera photo before marking attendance.'
-      );
-      return;
-    }
-
+    submittingRef.current = true;
     setSubmitting(true);
     setFaceAngleStatus('Verifying');
     try {
@@ -341,15 +334,21 @@ export const AttendanceScannerScreen: React.FC = () => {
         latitude: gpsLatitude,
         longitude: gpsLongitude,
         accuracy: gpsAccuracy || 15.0,
-        face_image: capturedSelfie,
+        face_image: useSelfie,
         capture_source: 'live_camera',
-        captured_at: capturedAt || new Date().toISOString(),
+        captured_at: useCapAt,
         face_verified: true,
+      });
+
+      setAlreadyMarkedRecord({
+        status: res.data.status,
+        attendance_date: res.data.attendance_date,
+        marked_at_ist: new Date().toLocaleTimeString(),
       });
 
       Alert.alert(
         'Attendance Verified & Marked! 🎉',
-        `Student: ${user?.full_name || 'Enrolled Student'}\nStatus: ${res.data.status.toUpperCase()}\nMethod: Live Face Match + 4-Point GPS Geofence\nHostel: ${hostelId}`,
+        `Student: ${user?.full_name || 'Enrolled Student'}\nStatus: ${res.data.status.toUpperCase()}\nDate: ${res.data.attendance_date}\nMethod: Live Face Match + 4-Point GPS Geofence\nHostel: ${hostelId}`,
         [
           {
             text: 'View Roll Call History',
@@ -359,11 +358,51 @@ export const AttendanceScannerScreen: React.FC = () => {
       );
     } catch (e: any) {
       setFaceAngleStatus('Captured');
-      const detail = e.response?.data?.detail || 'Failed to mark attendance. Ensure face matches your registered photos and you are within the hostel perimeter.';
+      const detail = e.response?.data?.detail || 'Failed to mark attendance.';
+      if (e.response?.data?.code === 'ALREADY_MARKED' && e.response?.data?.existing_record) {
+        setAlreadyMarkedRecord(e.response.data.existing_record);
+      }
       Alert.alert('Attendance Verification Failed', detail);
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
+  };
+
+  const handleMarkAttendance = async () => {
+    if (alreadyMarkedRecord) {
+      Alert.alert(
+        'Already Recorded',
+        `Your attendance for this session has already been recorded (${String(alreadyMarkedRecord.status || 'present').toUpperCase()}).`
+      );
+      return;
+    }
+    if (!capturedSelfie || !faceVerified) {
+      Alert.alert(
+        'Face Verification Required',
+        faceVerifyMessage || 'Please snap a fresh single-face selfie and pass face verification before marking attendance.'
+      );
+      return;
+    }
+    if (!activeSession) {
+      Alert.alert('No Session Active', 'Hostel administration has not scheduled an active roll call session today.');
+      return;
+    }
+    if (!isWindowOpen) {
+      Alert.alert(
+        'Window Closed',
+        `Attendance can ONLY be marked inside the admin-fixed window (${sessionStartTime} - ${sessionEndTime}).`
+      );
+      return;
+    }
+    if (!locationStatus?.is_inside || gpsLatitude === null || gpsLongitude === null) {
+      Alert.alert(
+        'Outside Hostel Boundary',
+        'You must be physically present inside the 4-point hostel perimeter boundary to mark attendance.'
+      );
+      return;
+    }
+    await submitAttendancePayload();
   };
 
   return (
@@ -375,6 +414,20 @@ export const AttendanceScannerScreen: React.FC = () => {
       />
 
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 20) + 32 }]}>
+        {alreadyMarkedRecord && (
+          <Card style={{ backgroundColor: colors.successSoft, borderColor: colors.success, borderWidth: 1 }}>
+            <Text style={{ fontSize: 15, fontWeight: '800', color: colors.success }}>
+              ✓ Attendance Already Recorded
+            </Text>
+            <Text style={{ fontSize: 13, color: colors.textPrimary, marginTop: 4 }}>
+              Your attendance for this session has already been recorded.
+            </Text>
+            <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 4, fontWeight: '600' }}>
+              Status: {String(alreadyMarkedRecord.status || 'present').toUpperCase()} • Date: {alreadyMarkedRecord.attendance_date || 'Today'} • Time: {alreadyMarkedRecord.marked_at_ist || ''} IST
+            </Text>
+          </Card>
+        )}
+
         {/* 1. ADMIN FIXED TIME WINDOW CARD */}
         <Card style={styles.windowCard}>
           <View style={styles.windowHeader}>
@@ -493,10 +546,16 @@ export const AttendanceScannerScreen: React.FC = () => {
         {/* 4. SUBMIT ATTENDANCE BUTTON */}
         <View style={styles.actionContainer}>
           <Button
-            title={submitting ? 'Verifying Face & Geofence...' : 'Verify Face & Mark Attendance'}
+            title={
+              alreadyMarkedRecord
+                ? 'Attendance Already Recorded ✓'
+                : submitting
+                ? 'Verifying Face & Geofence...'
+                : 'Verify Face & Mark Attendance'
+            }
             onPress={handleMarkAttendance}
             loading={submitting}
-            disabled={submitting}
+            disabled={submitting || Boolean(alreadyMarkedRecord)}
             style={styles.submitBtn}
           />
 

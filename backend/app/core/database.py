@@ -66,8 +66,16 @@ async def init_db_indexes():
 
         # Attendance Sessions & Records
         await db.attendance_sessions.create_index([("hostel_id", 1), ("date", 1)])
+        try:
+            indexes = await db.attendance_records.index_information()
+            if "student_id_1_session_id_1" in indexes:
+                await db.attendance_records.drop_index("student_id_1_session_id_1")
+            if "student_id_1_session_id_1_attendance_date_1" in indexes:
+                await db.attendance_records.drop_index("student_id_1_session_id_1_attendance_date_1")
+        except Exception:
+            pass
         await db.attendance_records.create_index(
-            [("student_id", 1), ("session_id", 1), ("attendance_date", 1)],
+            [("student_id", 1), ("hostel_id", 1), ("session_id", 1), ("attendance_date", 1)],
             unique=True
         )
         await db.attendance_records.create_index([("hostel_id", 1), ("attendance_date", 1)])
