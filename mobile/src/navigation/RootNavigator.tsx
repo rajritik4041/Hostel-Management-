@@ -17,6 +17,9 @@ import { WardenDashboardScreen } from '../screens/WardenDashboardScreen';
 import { SuperAdminDashboardScreen } from '../screens/SuperAdminDashboardScreen';
 import { AssistantDashboardScreen } from '../screens/AssistantDashboardScreen';
 import { ProfessorDashboardScreen } from '../screens/ProfessorDashboardScreen';
+import { MessInspectorDashboardScreen } from '../screens/MessInspectorDashboardScreen';
+import { WardenMessDashboardScreen } from '../screens/WardenMessDashboardScreen';
+import { StudentMyMessScreen } from '../screens/StudentMyMessScreen';
 
 // Features
 import { HostelListScreen } from '../screens/HostelListScreen';
@@ -65,6 +68,7 @@ export const RootNavigator: React.FC = () => {
         <Stack.Screen name="SuperAdminDashboard" component={SuperAdminDashboardScreen} />
         <Stack.Screen name="AssistantDashboard" component={AssistantDashboardScreen} />
         <Stack.Screen name="ProfessorDashboard" component={ProfessorDashboardScreen} />
+        <Stack.Screen name="MessInspectorDashboard" component={MessInspectorDashboardScreen} />
 
         {/* Hostel & Room Operations */}
         <Stack.Screen name="HostelList" component={HostelListScreen} />
@@ -83,6 +87,8 @@ export const RootNavigator: React.FC = () => {
         <Stack.Screen name="ComplaintsList" component={ComplaintsScreen} />
         <Stack.Screen name="LeaveList" component={LeaveManagementScreen} />
         <Stack.Screen name="MessMenu" component={MessMenuScreen} />
+        <Stack.Screen name="StudentMyMess" component={StudentMyMessScreen} />
+        <Stack.Screen name="WardenMessDashboard" component={WardenMessDashboardScreen} />
         <Stack.Screen name="NotificationCenter" component={NotificationCenterScreen} />
         <Stack.Screen name="Profile" component={ProfileScreen} />
         <Stack.Screen name="Settings" component={SettingsScreen} />

@@ -1,4 +1,4 @@
-export type UserRole = 'super_admin' | 'warden' | 'assistant_warden' | 'student' | 'professor';
+export type UserRole = 'super_admin' | 'warden' | 'assistant_warden' | 'mess_inspector' | 'student' | 'professor';
 
 export interface User {
   id: string;
@@ -212,6 +212,7 @@ export type RootStackParamList = {
   SuperAdminDashboard: undefined;
   AssistantDashboard: undefined;
   ProfessorDashboard: undefined;
+  MessInspectorDashboard: undefined;
   
   // Functional screens
   HostelList: undefined;
@@ -234,12 +235,14 @@ export type RootStackParamList = {
   
   // Student Services
   FinesList: undefined;
-  RazorpayCheckout: { fineId: string; amount: number; title: string };
+  RazorpayCheckout: { fineId?: string; messBillId?: string; amount: number; title: string };
   ComplaintsList: undefined;
   CreateComplaint: undefined;
   LeaveList: undefined;
   CreateLeave: undefined;
   MessMenu: { hostelId?: string };
+  StudentMyMess: undefined;
+  WardenMessDashboard: { hostelId?: string };
   NotificationCenter: undefined;
   Profile: undefined;
   Settings: undefined;

@@ -23,6 +23,9 @@ export const SplashScreen: React.FC = () => {
           case 'assistant_warden':
             navigation.replace('AssistantDashboard');
             break;
+          case 'mess_inspector':
+            navigation.replace('MessInspectorDashboard');
+            break;
           case 'professor':
             navigation.replace('ProfessorDashboard');
             break;

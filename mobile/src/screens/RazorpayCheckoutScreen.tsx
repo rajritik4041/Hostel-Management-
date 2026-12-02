@@ -22,7 +22,8 @@ export const RazorpayCheckoutScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
-  const { fineId, amount, title } = route.params;
+  const { fineId, messBillId, amount, title } = route.params;
+  const isMessBill = Boolean(messBillId);
 
   const [order, setOrder] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -32,12 +33,14 @@ export const RazorpayCheckoutScreen: React.FC = () => {
 
   useEffect(() => {
     initiateOrder();
-  }, [fineId]);
+  }, [fineId, messBillId]);
 
   const initiateOrder = async () => {
     setLoading(true);
     try {
-      const res = await mainApi.post('/payments/create-order', { fine_id: fineId });
+      const res = isMessBill
+        ? await mainApi.post('/mess-billing/payments/create-order', { bill_id: messBillId })
+        : await mainApi.post('/payments/create-order', { fine_id: fineId });
       setOrder(res.data);
     } catch (e: any) {
       Alert.alert('Order Creation Failed', e.response?.data?.detail || 'Cannot initialize payment.');
@@ -53,20 +56,27 @@ export const RazorpayCheckoutScreen: React.FC = () => {
   ) => {
     setPaying(true);
     try {
-      const res = await mainApi.post('/payments/verify', {
-        fine_id: fineId,
-        razorpay_order_id: razorpayOrderId,
-        razorpay_payment_id: razorpayPaymentId,
-        razorpay_signature: razorpaySignature,
-      });
+      const res = isMessBill
+        ? await mainApi.post('/mess-billing/payments/verify', {
+            bill_id: messBillId,
+            razorpay_order_id: razorpayOrderId,
+            razorpay_payment_id: razorpayPaymentId,
+            razorpay_signature: razorpaySignature,
+          })
+        : await mainApi.post('/payments/verify', {
+            fine_id: fineId,
+            razorpay_order_id: razorpayOrderId,
+            razorpay_payment_id: razorpayPaymentId,
+            razorpay_signature: razorpaySignature,
+          });
 
       setReceiptNumber(res.data.receipt_number);
       Alert.alert(
         'Payment Successful!',
-        `Fine marked as PAID.\nReceipt: ${res.data.receipt_number}\nAmount: ₹${res.data.amount ?? amount}`,
+        `${isMessBill ? 'Mess bill' : 'Fine'} marked as PAID.\nReceipt: ${res.data.receipt_number}\nAmount: ₹${res.data.amount ?? amount}`,
         [
           {
-            text: 'View Fines',
+            text: isMessBill ? 'Back to My Mess' : 'View Fines',
             onPress: () => navigation.goBack(),
           },
         ]

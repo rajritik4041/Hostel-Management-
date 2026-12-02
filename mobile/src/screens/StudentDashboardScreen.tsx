@@ -140,6 +140,11 @@ export const StudentDashboardScreen: React.FC = () => {
             <Text style={styles.gridLabel}>Complaints</Text>
           </TouchableOpacity>
 
+          <TouchableOpacity style={styles.gridItem} onPress={() => navigation.navigate('StudentMyMess')}>
+            <Text style={styles.gridIcon}>🍽️</Text>
+            <Text style={styles.gridLabel}>My Mess</Text>
+          </TouchableOpacity>
+
           <TouchableOpacity style={styles.gridItem} onPress={() => navigation.navigate('MessMenu', { hostelId: user?.hostel_id || 'hostel-bh1' })}>
             <Text style={styles.gridIcon}>🍲</Text>
             <Text style={styles.gridLabel}>Mess Menu</Text>

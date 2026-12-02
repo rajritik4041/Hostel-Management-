@@ -22,8 +22,18 @@ DEFAULT_ASSISTANT_PERMISSIONS = [
     "view_students", "mark_attendance", "view_attendance_reports"
 ]
 
+DEFAULT_MESS_INSPECTOR_PERMISSIONS = [
+    "manage_mess_menu", "manage_mess_meals", "record_mess_participation",
+    "manage_mess_leave", "generate_mess_bills", "view_mess_reports", "view_students"
+]
+
 def _generate_staff_id(role: str) -> str:
-    prefix = "WRD" if role == "warden" else "AWRD"
+    if role == "warden":
+        prefix = "WRD"
+    elif role == "mess_inspector":
+        prefix = "MI"
+    else:
+        prefix = "AWRD"
     year = datetime.utcnow().year
     rand = random.randint(1000, 9999)
     return f"{prefix}-{year}-{rand}"
@@ -66,10 +76,10 @@ async def list_staff(
 ):
     db = get_database()
     query: dict = {
-        "role": {"$in": ["warden", "assistant_warden"]},
+        "role": {"$in": ["warden", "assistant_warden", "mess_inspector"]},
         "is_deleted": {"$ne": True}
     }
-    if role in ("warden", "assistant_warden"):
+    if role in ("warden", "assistant_warden", "mess_inspector"):
         query["role"] = role
     if current_user.get("role") == "warden" and current_user.get("hostel_id"):
         query["hostel_id"] = current_user.get("hostel_id")
@@ -106,7 +116,9 @@ async def create_staff(
     primary_hostel = payload.hostel_id or (assigned[0] if assigned else None)
 
     perms = payload.permissions or (
-        DEFAULT_WARDEN_PERMISSIONS if payload.role == "warden" else DEFAULT_ASSISTANT_PERMISSIONS
+        DEFAULT_WARDEN_PERMISSIONS if payload.role == "warden"
+        else DEFAULT_MESS_INSPECTOR_PERMISSIONS if payload.role == "mess_inspector"
+        else DEFAULT_ASSISTANT_PERMISSIONS
     )
 
     approval_status = "approved" if payload.auto_approve else "pending_approval"
@@ -156,7 +168,7 @@ async def update_staff(
     current_user: dict = Depends(require_roles(["super_admin"]))
 ):
     db = get_database()
-    staff = await db.users.find_one({"_id": ObjectId(staff_user_id), "role": {"$in": ["warden", "assistant_warden"]}})
+    staff = await db.users.find_one({"_id": ObjectId(staff_user_id), "role": {"$in": ["warden", "assistant_warden", "mess_inspector"]}})
     if not staff:
         raise HTTPException(status_code=404, detail="Staff member not found")
 
@@ -276,7 +288,7 @@ async def delete_staff(
     current_user: dict = Depends(require_roles(["super_admin"]))
 ):
     db = get_database()
-    staff = await db.users.find_one({"_id": ObjectId(staff_user_id), "role": {"$in": ["warden", "assistant_warden"]}})
+    staff = await db.users.find_one({"_id": ObjectId(staff_user_id), "role": {"$in": ["warden", "assistant_warden", "mess_inspector"]}})
     if not staff:
         raise HTTPException(status_code=404, detail="Staff member not found")
 

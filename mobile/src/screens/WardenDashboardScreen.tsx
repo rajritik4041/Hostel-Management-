@@ -189,6 +189,18 @@ export const WardenDashboardScreen: React.FC = () => {
 
           <TouchableOpacity
             style={styles.toolItem}
+            onPress={() => navigation.navigate('WardenMessDashboard', { hostelId })}
+          >
+            <Text style={styles.toolIcon}>🍽️</Text>
+            <View style={styles.toolText}>
+              <Text style={styles.toolTitle}>Mess Management & Billing</Text>
+              <Text style={styles.toolDesc}>Approve bills, manage mess inspectors, deductions & collections</Text>
+            </View>
+            <Text style={styles.arrow}>›</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.toolItem}
             onPress={() => navigation.navigate('ComplaintsList')}
           >
             <Text style={styles.toolIcon}>🔧</Text>

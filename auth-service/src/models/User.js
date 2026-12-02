@@ -7,7 +7,7 @@ const userSchema = new mongoose.Schema({
   role: { 
     type: String, 
     required: true, 
-    enum: ['super_admin', 'warden', 'assistant_warden', 'student', 'professor'],
+    enum: ['super_admin', 'warden', 'assistant_warden', 'mess_inspector', 'student', 'professor'],
     default: 'student'
   },
   // Unique Institutional IDs

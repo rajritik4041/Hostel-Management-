@@ -8,7 +8,7 @@ const approvedUserSchema = new mongoose.Schema({
   user_type: { 
     type: String, 
     required: true, 
-    enum: ['student', 'professor', 'warden', 'assistant_warden', 'super_admin'] 
+    enum: ['student', 'professor', 'warden', 'assistant_warden', 'mess_inspector', 'super_admin'] 
   },
   assigned_hostel: { type: String, default: null },
   room_number: { type: String, default: null },

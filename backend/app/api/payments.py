@@ -220,6 +220,48 @@ async def razorpay_webhook(
                             "razorpay_payment_id": rzp_pay_id
                         }}
                     )
+        mess_bill_id = notes.get("mess_bill_id")
+        if rzp_pay_id and mess_bill_id:
+            existing_mess = await db.mess_payments.find_one({"razorpay_payment_id": rzp_pay_id})
+            if not existing_mess:
+                try:
+                    bill = await db.mess_bills.find_one({"_id": ObjectId(mess_bill_id)})
+                except Exception:
+                    bill = None
+                if bill:
+                    amt_inr = round(float(entity.get("amount", 0)) / 100.0, 2) or float(bill.get("outstanding_amount", 0))
+                    rcpt = f"MESS-RCPT-{datetime.utcnow().strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
+                    pay_res = await db.mess_payments.insert_one({
+                        "bill_id": mess_bill_id,
+                        "period_id": bill.get("period_id"),
+                        "period_name": bill.get("period_name"),
+                        "student_id": bill.get("student_id"),
+                        "student_name": bill.get("student_name"),
+                        "hostel_id": bill.get("hostel_id"),
+                        "amount": amt_inr,
+                        "currency": entity.get("currency", "INR"),
+                        "razorpay_order_id": rzp_order_id,
+                        "razorpay_payment_id": rzp_pay_id,
+                        "status": "captured",
+                        "receipt_number": rcpt,
+                        "source": "webhook",
+                        "created_at": datetime.utcnow()
+                    })
+                    paid_total = round(float(bill.get("paid_amount", 0.0)) + amt_inr, 2)
+                    outstanding_after = max(0.0, round(float(bill.get("final_amount", 0.0)) - paid_total, 2))
+                    new_status = "PAID" if outstanding_after <= 0 else "PARTIALLY_PAID"
+                    await db.mess_bills.update_one(
+                        {"_id": ObjectId(mess_bill_id)},
+                        {"$set": {
+                            "status": new_status,
+                            "paid_amount": paid_total,
+                            "outstanding_amount": outstanding_after,
+                            "paid_at": datetime.utcnow(),
+                            "receipt_number": rcpt,
+                            "payment_id": str(pay_res.inserted_id),
+                            "razorpay_payment_id": rzp_pay_id
+                        }}
+                    )
     
     return {"status": "received"}
 

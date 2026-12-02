@@ -6,7 +6,7 @@ class StaffCreate(BaseModel):
     full_name: str = Field(..., min_length=2)
     email: str = Field(..., pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
     password: str = Field(..., min_length=8)
-    role: str = Field(..., pattern="^(warden|assistant_warden)$")
+    role: str = Field(..., pattern="^(warden|assistant_warden|mess_inspector)$")
     phone_number: Optional[str] = None
     hostel_id: Optional[str] = None
     assigned_hostels: List[str] = []
@@ -16,7 +16,7 @@ class StaffCreate(BaseModel):
 class StaffUpdate(BaseModel):
     full_name: Optional[str] = None
     phone_number: Optional[str] = None
-    role: Optional[str] = Field(default=None, pattern="^(warden|assistant_warden)$")
+    role: Optional[str] = Field(default=None, pattern="^(warden|assistant_warden|mess_inspector)$")
     hostel_id: Optional[str] = None
     assigned_hostels: Optional[List[str]] = None
     permissions: Optional[List[str]] = None

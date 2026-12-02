@@ -32,6 +32,7 @@ from backend.app.api.payments import router as payments_router
 from backend.app.api.complaints import router as complaints_router
 from backend.app.api.leave import router as leave_router
 from backend.app.api.mess import router as mess_router
+from backend.app.api.mess_billing import router as mess_billing_router
 from backend.app.api.notices import router as notices_router
 from backend.app.api.dashboard import router as dashboard_router
 from backend.app.api.staff import router as staff_router
@@ -113,6 +114,7 @@ app.include_router(payments_router, prefix=api_v1_prefix)
 app.include_router(complaints_router, prefix=api_v1_prefix)
 app.include_router(leave_router, prefix=api_v1_prefix)
 app.include_router(mess_router, prefix=api_v1_prefix)
+app.include_router(mess_billing_router, prefix=api_v1_prefix)
 app.include_router(notices_router, prefix=api_v1_prefix)
 app.include_router(dashboard_router, prefix=api_v1_prefix)
 app.include_router(staff_router, prefix=api_v1_prefix)

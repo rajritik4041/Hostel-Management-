@@ -92,6 +92,33 @@ async def init_db_indexes():
         await db.complaints.create_index([("hostel_id", 1), ("status", 1)])
         await db.leave_requests.create_index([("student_id", 1), ("status", 1)])
 
+        # Mess Management & Billing
+        await db.mess_inspector_assignments.create_index([("user_id", 1), ("hostel_id", 1)], unique=True)
+        await db.mess_meals.create_index([("hostel_id", 1), ("meal_type", 1)], unique=True)
+        await db.mess_daily_menus.create_index([("hostel_id", 1), ("meal_date", 1)], unique=True)
+        await db.mess_meal_records.create_index(
+            [("hostel_id", 1), ("student_id", 1), ("meal_date", 1)],
+            unique=True
+        )
+        await db.mess_leaves.create_index([("hostel_id", 1), ("student_id", 1), ("status", 1)])
+        await db.mess_billing_periods.create_index(
+            [("hostel_id", 1), ("start_date", 1), ("end_date", 1)],
+            unique=True
+        )
+        await db.mess_bills.create_index(
+            [("hostel_id", 1), ("period_id", 1), ("student_id", 1)],
+            unique=True
+        )
+        await db.mess_bills.create_index([("student_id", 1), ("status", 1)])
+        await db.mess_bill_items.create_index([("bill_id", 1), ("meal_date", 1)])
+        await db.mess_bill_batches.create_index([("hostel_id", 1), ("period_id", 1), ("status", 1)])
+        await db.mess_payments.create_index("bill_id")
+        await db.mess_payments.create_index("razorpay_order_id", unique=True, sparse=True)
+        await db.mess_payments.create_index("razorpay_payment_id", unique=True, sparse=True)
+        await db.mess_adjustments.create_index([("hostel_id", 1), ("bill_id", 1), ("status", 1)])
+        await db.mess_disputes.create_index([("hostel_id", 1), ("student_id", 1), ("status", 1)])
+        await db.mess_audit_logs.create_index([("hostel_id", 1), ("timestamp", -1)])
+
         logger.info("MongoDB indexes verified successfully.")
     except Exception as e:
         logger.warning(f"Error initializing indexes: {e}")
