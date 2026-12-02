@@ -18,6 +18,25 @@ import { colors } from '../theme/colors';
 
 type ScannerRouteProp = RouteProp<RootStackParamList, 'AttendanceScanner'>;
 
+type GpsState =
+  | 'GPS_LOADING'
+  | 'GPS_PERMISSION_DENIED'
+  | 'GPS_DISABLED'
+  | 'GPS_TIMEOUT'
+  | 'GPS_UNAVAILABLE'
+  | 'INSIDE_PERIMETER'
+  | 'OUTSIDE_PERIMETER';
+
+const GPS_BADGE_MAP: Record<GpsState, { label: string; variant: 'success' | 'danger' | 'warning' | 'info' }> = {
+  GPS_LOADING: { label: 'Checking GPS...', variant: 'info' },
+  GPS_PERMISSION_DENIED: { label: 'Permission Denied', variant: 'danger' },
+  GPS_DISABLED: { label: 'GPS Disabled', variant: 'danger' },
+  GPS_TIMEOUT: { label: 'GPS Timeout', variant: 'warning' },
+  GPS_UNAVAILABLE: { label: 'GPS UNAVAILABLE', variant: 'danger' },
+  INSIDE_PERIMETER: { label: 'INSIDE PERIMETER', variant: 'success' },
+  OUTSIDE_PERIMETER: { label: 'OUTSIDE PERIMETER', variant: 'danger' },
+};
+
 export const AttendanceScannerScreen: React.FC = () => {
   const route = useRoute<ScannerRouteProp>();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -34,6 +53,7 @@ export const AttendanceScannerScreen: React.FC = () => {
   const [gpsLatitude, setGpsLatitude] = useState<number | null>(null);
   const [gpsLongitude, setGpsLongitude] = useState<number | null>(null);
   const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null);
+  const [gpsState, setGpsState] = useState<GpsState>('GPS_LOADING');
   const [locVerifying, setLocVerifying] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [locationStatus, setLocationStatus] = useState<any>(null);
@@ -81,7 +101,10 @@ export const AttendanceScannerScreen: React.FC = () => {
     const useLat = lat ?? gpsLatitude;
     const useLon = lon ?? gpsLongitude;
     const useAcc = acc ?? gpsAccuracy ?? 15.0;
-    if (useLat === null || useLon === null) return;
+    if (useLat === null || useLon === null) {
+      setGpsState('GPS_UNAVAILABLE');
+      return;
+    }
     setLocVerifying(true);
     try {
       const res = await mainApi.post('/attendance/verify-location', {
@@ -91,15 +114,59 @@ export const AttendanceScannerScreen: React.FC = () => {
         accuracy: useAcc,
       });
       setLocationStatus(res.data);
+      if (res.data?.is_inside) {
+        setGpsState('INSIDE_PERIMETER');
+      } else if (res.data?.status === 'outside_boundary') {
+        setGpsState('OUTSIDE_PERIMETER');
+      } else {
+        setGpsState('GPS_UNAVAILABLE');
+      }
     } catch (e: any) {
       console.warn('Location check failed:', e);
+      setGpsState('GPS_UNAVAILABLE');
+      setLocationStatus({
+        is_inside: false,
+        message: e.response?.data?.detail || 'Could not verify geofence with server. Tap Refresh Live GPS.',
+      });
     } finally {
       setLocVerifying(false);
     }
   };
 
+  const classifyGpsError = (err: any) => {
+    const code = err?.code;
+    const msg = String(err?.message || '');
+    if (code === 1) {
+      setGpsState('GPS_PERMISSION_DENIED');
+      setLocationStatus({
+        is_inside: false,
+        message: 'Location permission denied. Grant location access in Android settings and tap Refresh Live GPS.',
+      });
+    } else if (code === 3) {
+      setGpsState('GPS_TIMEOUT');
+      setLocationStatus({
+        is_inside: false,
+        message: 'GPS request timed out (25s). Step near a window/outdoors and tap Refresh Live GPS.',
+      });
+    } else if (/disabled|provider|location services|turned off/i.test(msg)) {
+      setGpsState('GPS_DISABLED');
+      setLocationStatus({
+        is_inside: false,
+        message: `GPS is disabled (${msg}). Turn ON Location/GPS on your device and tap Refresh Live GPS.`,
+      });
+    } else {
+      setGpsState('GPS_UNAVAILABLE');
+      setLocationStatus({
+        is_inside: false,
+        message: `GPS unavailable (${msg || 'Unable to obtain fix'}). Tap Refresh Live GPS to retry.`,
+      });
+    }
+  };
+
   const fetchLiveGPS = async () => {
     setLocVerifying(true);
+    setGpsState('GPS_LOADING');
+    setLocationStatus({ is_inside: false, message: 'Fetching live GPS coordinates (up to 25s)...' });
     try {
       Geolocation.setRNConfiguration({
         skipPermissionRequests: false,
@@ -116,6 +183,7 @@ export const AttendanceScannerScreen: React.FC = () => {
         const coarseOk = granted[PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION] === PermissionsAndroid.RESULTS.GRANTED;
         if (!fineOk && !coarseOk) {
           setLocVerifying(false);
+          setGpsState('GPS_PERMISSION_DENIED');
           setLocationStatus({ is_inside: false, message: 'Location permission denied. Enable GPS permission to mark attendance.' });
           return;
         }
@@ -131,24 +199,27 @@ export const AttendanceScannerScreen: React.FC = () => {
 
       Geolocation.getCurrentPosition(
         onSuccess,
-        () => {
-          // Fallback to Network / Wi-Fi / Cell provider when GPS satellite fix is unavailable
+        (highAccErr) => {
+          if (highAccErr?.code === 1) {
+            setLocVerifying(false);
+            classifyGpsError(highAccErr);
+            return;
+          }
+          // Fallback to Network / Wi-Fi / Cell provider when GPS satellite fix times out or is unavailable
           Geolocation.getCurrentPosition(
             onSuccess,
             (fallbackErr) => {
               setLocVerifying(false);
-              setLocationStatus({
-                is_inside: false,
-                message: `GPS unavailable (${fallbackErr.message}). Please turn ON Device Location (GPS) in Android settings and tap Refresh Live GPS.`,
-              });
+              classifyGpsError(fallbackErr || highAccErr);
             },
-            { enableHighAccuracy: false, timeout: 12000, maximumAge: 30000 }
+            { enableHighAccuracy: false, timeout: 15000, maximumAge: 30000 }
           );
         },
-        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+        { enableHighAccuracy: true, timeout: 25000, maximumAge: 0 }
       );
-    } catch (e) {
+    } catch (e: any) {
       setLocVerifying(false);
+      classifyGpsError(e);
     }
   };
 
@@ -298,8 +369,8 @@ export const AttendanceScannerScreen: React.FC = () => {
             ) : (
               <View style={{ flexShrink: 0 }}>
                 <Badge
-                  label={locationStatus?.is_inside ? 'Inside Perimeter' : 'Outside Perimeter'}
-                  variant={locationStatus?.is_inside ? 'success' : 'danger'}
+                  label={GPS_BADGE_MAP[gpsState].label}
+                  variant={GPS_BADGE_MAP[gpsState].variant}
                 />
               </View>
             )}
@@ -312,8 +383,10 @@ export const AttendanceScannerScreen: React.FC = () => {
           <View style={styles.gpsTelemetry}>
             <Text style={styles.telemetryText}>
               {gpsLatitude !== null && gpsLongitude !== null
-                ? `GPS: ${gpsLatitude.toFixed(5)}, ${gpsLongitude.toFixed(5)} • Accuracy: ±${(gpsAccuracy || 0).toFixed(1)}m`
-                : 'Fetching live GPS coordinates...'}
+                ? `GPS: ${gpsLatitude.toFixed(6)}, ${gpsLongitude.toFixed(6)} • Accuracy: ±${(gpsAccuracy || 0).toFixed(1)}m`
+                : gpsState === 'GPS_LOADING'
+                ? 'Fetching live GPS coordinates...'
+                : 'GPS coordinates unavailable'}
             </Text>
           </View>
 
@@ -322,13 +395,15 @@ export const AttendanceScannerScreen: React.FC = () => {
             Math.abs(gpsLatitude - 37.422) < 0.01 &&
             Math.abs(gpsLongitude - -122.084) < 0.01 && (
               <Text style={styles.errorBannerText}>
-                ⚠️ Android Emulator default mock GPS (37.42200, -122.08400) detected. Set Emulator Location to 26.45916, 82.49315 or test on a physical device.
+                ⚠️ Android Emulator default mock GPS (37.42200, -122.08400) detected. Set Emulator Location to 26.45916, 82.49138 or test on a physical device.
               </Text>
             )}
 
           <View style={styles.simRow}>
-            <TouchableOpacity style={styles.simBtn} onPress={fetchLiveGPS}>
-              <Text style={styles.simBtnText}>📍 Refresh Live GPS</Text>
+            <TouchableOpacity style={styles.simBtn} onPress={fetchLiveGPS} disabled={locVerifying}>
+              <Text style={styles.simBtnText}>
+                {locVerifying ? '⏳ Refreshing GPS...' : '📍 Refresh Live GPS'}
+              </Text>
             </TouchableOpacity>
           </View>
         </Card>

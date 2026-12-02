@@ -70,3 +70,21 @@ def test_haversine_distance():
     dist = haversine_distance(lat1, lon1, lat2, lon2)
     # 0.001 deg latitude is approximately 111 meters
     assert 100.0 < dist < 120.0
+
+
+def test_campus_four_point_polygon_inside_and_outside():
+    # [lon, lat] order for GeoJSON polygon
+    campus_polygon = [
+        [82.490667, 26.458975],  # Point 1
+        [82.492441, 26.461180],  # Point 2
+        [82.494937, 26.459680],  # Point 3
+        [82.492701, 26.457395],  # Point 4
+        [82.490667, 26.458975],  # Closed
+    ]
+    is_valid, msg = validate_four_point_polygon(campus_polygon)
+    assert is_valid is True, msg
+
+    # Supplied Google Maps coordinate inside polygon
+    assert point_in_polygon((82.491383, 26.459157), campus_polygon) is True
+    # Coordinate outside polygon
+    assert point_in_polygon((82.510000, 26.470000), campus_polygon) is False
