@@ -29,14 +29,15 @@ type GpsState =
   | 'OUTSIDE_PERIMETER';
 
 type FaceVerifyPhase =
-  | 'Initializing Camera...'
-  | 'Camera Ready'
-  | 'Searching for Face...'
+  | 'Initializing Camera'
+  | 'Detecting Face'
   | 'Face Detected'
-  | 'Analyzing Face...'
-  | 'Matching Registered Photos...'
-  | 'Face Not Matched - Please Try Again'
-  | 'Face Verified Successfully';
+  | 'Checking Liveness'
+  | 'Comparing Identity'
+  | 'Face Verified'
+  | 'Identity Mismatch'
+  | 'Liveness Check Failed'
+  | 'Camera Permission Denied';
 
 const GPS_BADGE_MAP: Record<GpsState, { label: string; variant: 'success' | 'danger' | 'warning' | 'info' }> = {
   GPS_LOADING: { label: 'Checking GPS...', variant: 'info' },
@@ -106,9 +107,12 @@ export const AttendanceScannerScreen: React.FC = () => {
   const [locationStatus, setLocationStatus] = useState<any>(null);
 
   // Automatic Live Face Verification State
-  const [facePhase, setFacePhase] = useState<FaceVerifyPhase>('Initializing Camera...');
+  const [enrollmentComplete, setEnrollmentComplete] = useState<boolean>(true);
+  const [enrolledPhotoCount, setEnrolledPhotoCount] = useState<number>(6);
+  const [facePhase, setFacePhase] = useState<FaceVerifyPhase>('Initializing Camera');
   const [faceGuidance, setFaceGuidance] = useState<string>('Position your face inside the circle.');
   const [faceVerified, setFaceVerified] = useState(false);
+  const [verificationToken, setVerificationToken] = useState<string | null>(null);
   const [verifiedSelfieDataUri, setVerifiedSelfieDataUri] = useState<string | null>(null);
   const [verifiedAtIso, setVerifiedAtIso] = useState<string | null>(null);
   const [matchPercent, setMatchPercent] = useState<number | null>(null);
@@ -131,12 +135,30 @@ export const AttendanceScannerScreen: React.FC = () => {
   useEffect(() => {
     fetchActiveSession();
     checkAlreadyMarked();
+    checkBiometricEnrollment();
     fetchLiveGPS();
   }, [hostelId]);
 
   useEffect(() => {
-    if (hasPermission) setPermissionDenied(false);
-  }, [hasPermission]);
+    if (hasPermission) {
+      setPermissionDenied(false);
+    } else if (!canRequestPermission) {
+      setPermissionDenied(true);
+      setFacePhase('Camera Permission Denied');
+    }
+  }, [hasPermission, canRequestPermission]);
+
+  const checkBiometricEnrollment = async () => {
+    if (!user?.id) return;
+    try {
+      const res = await mainApi.get(`/biometrics/status/${user.id}`);
+      const count = Number(res.data?.photo_count || 0);
+      setEnrolledPhotoCount(count);
+      setEnrollmentComplete(Boolean(res.data?.enrolled) && count === 6);
+    } catch {
+      // Keep default if transient network error; backend /verify-face also enforces enrollment
+    }
+  };
 
   const initCameraPermission = async () => {
     if (hasPermission) {
@@ -145,10 +167,14 @@ export const AttendanceScannerScreen: React.FC = () => {
     }
     if (!canRequestPermission) {
       setPermissionDenied(true);
+      setFacePhase('Camera Permission Denied');
       return;
     }
     const granted = await requestPermission();
     setPermissionDenied(!granted);
+    if (!granted) {
+      setFacePhase('Camera Permission Denied');
+    }
   };
 
   const isCameraActive =
@@ -156,13 +182,24 @@ export const AttendanceScannerScreen: React.FC = () => {
     appState === 'active' &&
     hasPermission &&
     Boolean(frontDevice) &&
+    enrollmentComplete &&
     !faceVerified &&
     !alreadyMarkedRecord;
 
-  // Controlled throttled automatic frame verification loop (every 2.6s)
+  // Controlled throttled automatic frame + liveness verification loop (every 2.8s)
   useEffect(() => {
     if (!isCameraActive || !cameraReady) return;
-    setFacePhase('Searching for Face...');
+    setFacePhase('Detecting Face');
+
+    const captureBase64Frame = async (): Promise<string> => {
+      const photo = await photoOutput.capturePhoto(CAPTURE_SETTINGS, {});
+      try {
+        const encoded = await photo.getFileDataAsync();
+        return `data:image/jpeg;base64,${bytesToBase64(new Uint8Array(encoded))}`;
+      } finally {
+        photo.dispose();
+      }
+    };
 
     const timer = setInterval(async () => {
       if (
@@ -175,63 +212,69 @@ export const AttendanceScannerScreen: React.FC = () => {
       }
       verifyingFrameRef.current = true;
       try {
-        setFacePhase('Analyzing Face...');
-        const photo = await photoOutput.capturePhoto(CAPTURE_SETTINGS, {});
-        let dataUri: string;
-        try {
-          const encoded = await photo.getFileDataAsync();
-          dataUri = `data:image/jpeg;base64,${bytesToBase64(new Uint8Array(encoded))}`;
-        } finally {
-          photo.dispose();
-        }
+        setFacePhase('Detecting Face');
+        const primaryUri = await captureBase64Frame();
         if (faceVerifiedRef.current) return;
-        const nowIso = new Date().toISOString();
 
-        setFacePhase('Matching Registered Photos...');
+        setFacePhase('Checking Liveness');
+        await new Promise<void>((r) => setTimeout(() => r(), 350));
+        const secondUri = await captureBase64Frame();
+        if (faceVerifiedRef.current) return;
+
+        const nowIso = new Date().toISOString();
+        setFacePhase('Comparing Identity');
         const res = await mainApi.post('/attendance/verify-face', {
-          face_image: dataUri,
+          face_image: primaryUri,
+          liveness_frames: [secondUri],
           capture_source: 'live_camera',
           captured_at: nowIso,
         });
 
-        if (res.data?.verified) {
+        if (res.data?.verified && res.data?.verification_token) {
           faceVerifiedRef.current = true;
           setFaceVerified(true);
-          setVerifiedSelfieDataUri(dataUri);
+          setVerificationToken(res.data.verification_token);
+          setVerifiedSelfieDataUri(primaryUri);
           setVerifiedAtIso(nowIso);
           setMatchPercent(res.data?.match_percent || null);
-          setFacePhase('Face Verified Successfully');
+          setFacePhase('Face Verified');
           setFaceGuidance(res.data?.message || 'Identity and liveness verified.');
         } else {
-          setFacePhase('Face Not Matched - Please Try Again');
+          setFacePhase('Identity Mismatch');
           setFaceGuidance(res.data?.message || 'Look straight into the front camera.');
         }
       } catch (e: any) {
         if (faceVerifiedRef.current) return;
         const detail = String(e.response?.data?.detail || '');
         if (/no human face/i.test(detail)) {
-          setFacePhase('Searching for Face...');
+          setFacePhase('Detecting Face');
           setFaceGuidance('Position your face inside the circle and keep your face visible.');
+        } else if (/liveness/i.test(detail)) {
+          setFacePhase('Liveness Check Failed');
+          setFaceGuidance(detail);
+        } else if (/identity mismatch/i.test(detail)) {
+          setFacePhase('Identity Mismatch');
+          setFaceGuidance(detail);
         } else if (/faces detected/i.test(detail)) {
-          setFacePhase('Face Not Matched - Please Try Again');
+          setFacePhase('Identity Mismatch');
           setFaceGuidance('Only one person should be in front of the camera.');
         } else if (/dark|overexposed/i.test(detail)) {
-          setFacePhase('Face Not Matched - Please Try Again');
+          setFacePhase('Detecting Face');
           setFaceGuidance('Improve lighting so your face is clearly visible.');
-        } else if (/blurry|resolution/i.test(detail)) {
-          setFacePhase('Face Not Matched - Please Try Again');
-          setFaceGuidance('Hold steady and move closer to the camera.');
+        } else if (/blurry|resolution|closer/i.test(detail)) {
+          setFacePhase('Detecting Face');
+          setFaceGuidance(detail || 'Hold steady and move closer to the camera.');
         } else if (detail) {
-          setFacePhase('Face Not Matched - Please Try Again');
+          setFacePhase('Identity Mismatch');
           setFaceGuidance(detail);
         } else {
-          setFacePhase('Searching for Face...');
+          setFacePhase('Detecting Face');
           setFaceGuidance('Hold still inside the circle while the camera retries.');
         }
       } finally {
         verifyingFrameRef.current = false;
       }
-    }, 2600);
+    }, 2800);
 
     return () => clearInterval(timer);
   }, [isCameraActive, cameraReady, faceVerified, alreadyMarkedRecord, photoOutput]);
@@ -401,8 +444,8 @@ export const AttendanceScannerScreen: React.FC = () => {
 
   const handleMarkAttendance = async () => {
     if (submittingRef.current || alreadyMarkedRecord) return;
-    if (!faceVerified || !verifiedSelfieDataUri || !verifiedAtIso) {
-      Alert.alert('Face Verification Required', 'Please complete live face verification first.');
+    if (!faceVerified || !verificationToken || !verifiedSelfieDataUri || !verifiedAtIso) {
+      Alert.alert('Face Verification Required', 'Please complete live face & liveness verification first.');
       return;
     }
 
@@ -411,8 +454,9 @@ export const AttendanceScannerScreen: React.FC = () => {
     if (ageMs > 170000) {
       faceVerifiedRef.current = false;
       setFaceVerified(false);
+      setVerificationToken(null);
       setVerifiedSelfieDataUri(null);
-      setFacePhase('Searching for Face...');
+      setFacePhase('Detecting Face');
       setFaceGuidance('Verification expired. Look into the camera to re-verify.');
       Alert.alert('Verification Expired', 'Please look at the camera again to re-verify your face.');
       return;
@@ -447,9 +491,9 @@ export const AttendanceScannerScreen: React.FC = () => {
         longitude: gpsLongitude,
         accuracy: gpsAccuracy || 15.0,
         face_image: verifiedSelfieDataUri,
+        verification_token: verificationToken,
         capture_source: 'live_camera',
         captured_at: verifiedAtIso,
-        face_verified: true,
       });
 
       setAlreadyMarkedRecord({
@@ -585,7 +629,19 @@ export const AttendanceScannerScreen: React.FC = () => {
             </View>
           </View>
 
-          {!hasPermission ? (
+          {!enrollmentComplete ? (
+            <View style={styles.permBox}>
+              <Text style={styles.permTitle}>Biometric Enrollment Incomplete ({enrolledPhotoCount}/6)</Text>
+              <Text style={styles.permDesc}>
+                You must enroll all 6 reference photographs before using live face verification.
+              </Text>
+              <Button
+                title="Complete Identity Enrollment"
+                onPress={() => navigation.navigate('FaceEnrollment')}
+                style={{ marginTop: 12 }}
+              />
+            </View>
+          ) : !hasPermission ? (
             <View style={styles.permBox}>
               <Text style={styles.permTitle}>Camera Permission Required</Text>
               <Text style={styles.permDesc}>
@@ -626,7 +682,7 @@ export const AttendanceScannerScreen: React.FC = () => {
                   outputs={[photoOutput]}
                   onPreviewStarted={() => {
                     setCameraReady(true);
-                    setFacePhase('Camera Ready');
+                    setFacePhase('Detecting Face');
                   }}
                   onError={(err) => setCameraError(err.message || 'Camera initialization failed.')}
                 />
@@ -645,13 +701,13 @@ export const AttendanceScannerScreen: React.FC = () => {
         </Card>
 
         {/* 4. VERIFY & MARK ATTENDANCE BUTTON — SHOWN ONLY AFTER FACE VERIFICATION */}
-        {faceVerified && !alreadyMarkedRecord && (
+        {faceVerified && Boolean(verificationToken) && !alreadyMarkedRecord && (
           <View style={styles.actionContainer}>
             <Button
               title={submitting ? 'Submitting Attendance...' : '✓ Verify & Mark Attendance'}
               onPress={handleMarkAttendance}
               loading={submitting}
-              disabled={submitting}
+              disabled={submitting || gpsState !== 'INSIDE_PERIMETER' || !isWindowOpen}
               style={styles.submitBtn}
             />
             {gpsState !== 'INSIDE_PERIMETER' ? (

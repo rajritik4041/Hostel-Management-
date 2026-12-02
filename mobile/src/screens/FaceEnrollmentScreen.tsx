@@ -1,5 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, PermissionsAndroid, Platform, Image } from 'react-native';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  Alert,
+  PermissionsAndroid,
+  Platform,
+  Image,
+  ActivityIndicator,
+} from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { launchCamera } from 'react-native-image-picker';
@@ -22,36 +33,80 @@ const ANGLES = [
   { index: 6, angle: 'smile', label: '6. Natural Expression', desc: 'Natural relaxed smile' },
 ];
 
+type AssetState = {
+  secure_url: string;
+  public_id: string;
+  base64?: string;
+  error?: string;
+  uploading?: boolean;
+  imageLoading?: boolean;
+  imageBroken?: boolean;
+  persisted?: boolean;
+};
+
 export const FaceEnrollmentScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
 
   const [consentGranted, setConsentGranted] = useState(true);
-  const [capturedAssets, setCapturedAssets] = useState<Record<number, { secure_url: string; public_id: string; base64?: string; error?: string; uploading?: boolean }>>({});
+  const [capturedAssets, setCapturedAssets] = useState<Record<number, AssetState>>({});
   const [enrolled, setEnrolled] = useState(false);
+  const [fetchingStatus, setFetchingStatus] = useState(true);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     checkEnrollmentStatus();
-  }, []);
+  }, [user?.id]);
 
   const checkEnrollmentStatus = async () => {
-    if (!user?.id) return;
+    if (!user?.id) {
+      setFetchingStatus(false);
+      return;
+    }
+    setFetchingStatus(true);
     try {
       const res = await mainApi.get(`/biometrics/status/${user.id}`);
-      if (res.data?.enrolled) {
-        setEnrolled(true);
+      const serverPhotos: Array<{
+        photo_index: number;
+        angle: string;
+        secure_url: string;
+        cloudinary_public_id?: string;
+      }> = res.data?.photos || [];
+
+      const restored: Record<number, AssetState> = {};
+      for (const p of serverPhotos) {
+        if (p.photo_index && p.secure_url) {
+          restored[p.photo_index] = {
+            secure_url: p.secure_url,
+            public_id: p.cloudinary_public_id || '',
+            persisted: true,
+            imageLoading: false,
+            imageBroken: false,
+          };
+        }
       }
+      setCapturedAssets(restored);
+      setEnrolled(Boolean(res.data?.enrolled) && serverPhotos.length === 6);
     } catch (e) {
       console.warn('Error checking biometric status:', e);
+    } finally {
+      setFetchingStatus(false);
     }
   };
 
   const uploadAngleBase64 = async (idx: number, angleName: string, base64: string) => {
+    const prevAsset = capturedAssets[idx];
     setCapturedAssets((prev) => ({
       ...prev,
-      [idx]: { secure_url: '', public_id: '', base64, uploading: true, error: undefined },
+      [idx]: {
+        secure_url: prevAsset?.secure_url || '',
+        public_id: prevAsset?.public_id || '',
+        base64,
+        uploading: true,
+        error: undefined,
+        persisted: prevAsset?.persisted,
+      },
     }));
     try {
       const upRes = await mainApi.post('/upload/image', {
@@ -60,15 +115,42 @@ export const FaceEnrollmentScreen: React.FC = () => {
         angle: angleName,
         student_id: user?.student_id || user?.id,
       });
+
+      const secureUrl = upRes.data.secure_url;
+      const publicId = upRes.data.public_id || '';
+
+      // If student is already enrolled or photo was persisted on server, immediately update & re-embed it on backend
+      if (enrolled || prevAsset?.persisted) {
+        const repRes = await mainApi.put(`/biometrics/reference-photo/${idx}`, {
+          angle: angleName,
+          cloudinary_public_id: publicId,
+          secure_url: secureUrl,
+        });
+        setEnrolled(Boolean(repRes.data?.enrolled));
+      }
+
       setCapturedAssets((prev) => ({
         ...prev,
-        [idx]: { secure_url: upRes.data.secure_url, public_id: upRes.data.public_id, uploading: false },
+        [idx]: {
+          secure_url: secureUrl,
+          public_id: publicId,
+          uploading: false,
+          imageBroken: false,
+          persisted: enrolled || prevAsset?.persisted,
+        },
       }));
     } catch (e: any) {
       const errMsg = e.response?.data?.detail || e.message || 'Upload failed';
       setCapturedAssets((prev) => ({
         ...prev,
-        [idx]: { secure_url: '', public_id: '', base64, uploading: false, error: errMsg },
+        [idx]: {
+          secure_url: prevAsset?.secure_url || '',
+          public_id: prevAsset?.public_id || '',
+          base64,
+          uploading: false,
+          error: errMsg,
+          persisted: prevAsset?.persisted,
+        },
       }));
       Alert.alert('Upload Failed', errMsg);
     }
@@ -109,6 +191,33 @@ export const FaceEnrollmentScreen: React.FC = () => {
     }
   };
 
+  const handleDeleteSinglePhoto = (idx: number, label: string) => {
+    const asset = capturedAssets[idx];
+    if (!asset?.secure_url) return;
+    Alert.alert('Delete Reference Photo', `Remove ${label}? You will need 6 photos for attendance verification.`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            if (asset.persisted || enrolled) {
+              const delRes = await mainApi.delete(`/biometrics/reference-photo/${idx}`);
+              setEnrolled(Boolean(delRes.data?.enrolled));
+            }
+            setCapturedAssets((prev) => {
+              const next = { ...prev };
+              delete next[idx];
+              return next;
+            });
+          } catch (e: any) {
+            Alert.alert('Delete Failed', e.response?.data?.detail || 'Could not delete reference photo.');
+          }
+        },
+      },
+    ]);
+  };
+
   const handleSubmitEnrollment = async () => {
     if (!consentGranted) {
       Alert.alert('Consent Required', 'Please grant biometric consent before enrolling.');
@@ -125,7 +234,8 @@ export const FaceEnrollmentScreen: React.FC = () => {
       const photos = ANGLES.map((a) => ({
         photo_index: a.index,
         angle: a.angle,
-        cloudinary_public_id: capturedAssets[a.index].public_id || `HostelOS/face-enrollment/ref_${user?.id}_${a.angle}`,
+        cloudinary_public_id:
+          capturedAssets[a.index].public_id || `HostelOS/face-enrollment/ref_${user?.id}_${a.angle}`,
         secure_url: capturedAssets[a.index].secure_url,
       }));
 
@@ -134,9 +244,17 @@ export const FaceEnrollmentScreen: React.FC = () => {
       });
 
       setEnrolled(true);
+      setCapturedAssets((prev) => {
+        const next: Record<number, AssetState> = {};
+        for (const k of Object.keys(prev)) {
+          const idx = Number(k);
+          next[idx] = { ...prev[idx], persisted: true };
+        }
+        return next;
+      });
       Alert.alert(
         'Enrollment Complete',
-        'Six live reference photographs uploaded and linked to your Student ID.'
+        'Six live reference photographs verified and enrolled for 1:1 ArcFace attendance verification.'
       );
     } catch (e: any) {
       Alert.alert('Enrollment Error', e.response?.data?.detail || 'Failed to submit biometric reference assets.');
@@ -146,42 +264,53 @@ export const FaceEnrollmentScreen: React.FC = () => {
   };
 
   const handleDeleteData = async () => {
-    Alert.alert('Delete Biometric Data', 'Are you sure you want to delete your reference assets? Manual attendance will remain active.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await mainApi.delete('/biometrics/delete');
-            setEnrolled(false);
-            setCapturedAssets({});
-            Alert.alert('Deleted', 'Biometric assets deleted in accordance with data privacy guidelines.');
-          } catch (e) {
-            Alert.alert('Delete Failed');
-          }
+    Alert.alert(
+      'Delete Biometric Data',
+      'Are you sure you want to delete all 6 reference photos and biometric embeddings? Manual attendance will remain active.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete All',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await mainApi.delete('/biometrics/delete');
+              setEnrolled(false);
+              setCapturedAssets({});
+              Alert.alert('Deleted', 'Biometric assets deleted in accordance with data privacy guidelines.');
+            } catch {
+              Alert.alert('Delete Failed', 'Could not delete biometric assets.');
+            }
+          },
         },
-      },
-    ]);
+      ]
+    );
   };
+
+  const uploadedCount = ANGLES.filter((a) => Boolean(capturedAssets[a.index]?.secure_url)).length;
 
   return (
     <View style={styles.container}>
       <Header title="Identity Verification" onBack={() => navigation.goBack()} />
 
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 20) + 28 }]}>
-        {/* Consent & Purpose Card */}
+        {/* Consent & Enrollment Status Card */}
         <Card>
           <View style={styles.consentHeader}>
             <Text style={styles.cardTitle}>Biometric Privacy & Consent</Text>
             <Badge
-              label={enrolled ? 'Enrolled' : 'Not Enrolled'}
-              variant={enrolled ? 'success' : 'neutral'}
+              label={enrolled ? `Enrolled (${uploadedCount}/6)` : `Incomplete (${uploadedCount}/6)`}
+              variant={enrolled ? 'success' : uploadedCount > 0 ? 'warning' : 'neutral'}
             />
           </View>
+
+          <View style={styles.progressTrack}>
+            <View style={[styles.progressFill, { width: `${(uploadedCount / 6) * 100}%` }]} />
+          </View>
+
           <Text style={styles.consentDesc}>
-            Six reference photographs are used solely for optional 1-to-1 identity verification during roll call.
-            Reference photos are stored in private authenticated storage and never made public or used for cross-student scanning.
+            Six reference photographs are used exclusively for 1-to-1 ArcFace identity verification during roll call.
+            Reference embeddings are encrypted and never shared or used for cross-student matching.
           </Text>
 
           <TouchableOpacity style={styles.checkboxRow} onPress={() => setConsentGranted(!consentGranted)}>
@@ -195,35 +324,102 @@ export const FaceEnrollmentScreen: React.FC = () => {
         </Card>
 
         {/* 6 Reference Angles Grid */}
-        <Text style={styles.sectionTitle}>Six Reference Photographs</Text>
+        <View style={styles.sectionHeaderRow}>
+          <Text style={styles.sectionTitle}>Six Reference Photographs</Text>
+          {fetchingStatus && <ActivityIndicator size="small" color={colors.primary} />}
+        </View>
 
         <View style={styles.anglesGrid}>
           {ANGLES.map((a) => {
             const asset = capturedAssets[a.index];
-            const isDone = Boolean(asset?.secure_url);
+            const isDone = Boolean(asset?.secure_url) && !asset?.imageBroken;
             const isUploading = Boolean(asset?.uploading);
-            const hasError = Boolean(asset?.error);
+            const hasError = Boolean(asset?.error) || Boolean(asset?.imageBroken);
             return (
-              <TouchableOpacity
-                key={a.index}
-                style={[styles.angleBox, isDone && styles.angleBoxDone]}
-                onPress={() => handleCaptureAngle(a.index, a.angle)}
-                disabled={isUploading}
-              >
-                {isUploading ? (
-                  <Text style={styles.angleIcon}>⏳</Text>
-                ) : isDone ? (
-                  <Image source={{ uri: asset.secure_url }} style={{ width: 52, height: 52, borderRadius: 26, marginBottom: 6 }} />
-                ) : hasError ? (
-                  <Text style={styles.angleIcon}>⚠️</Text>
-                ) : (
-                  <Text style={styles.angleIcon}>📷</Text>
+              <View key={a.index} style={[styles.angleBox, isDone && styles.angleBoxDone]}>
+                <TouchableOpacity
+                  style={styles.previewArea}
+                  onPress={() => handleCaptureAngle(a.index, a.angle)}
+                  disabled={isUploading}
+                >
+                  {isUploading ? (
+                    <View style={styles.loadingPlaceholder}>
+                      <ActivityIndicator size="small" color={colors.primary} />
+                      <Text style={styles.uploadingText}>Uploading...</Text>
+                    </View>
+                  ) : isDone ? (
+                    <View style={styles.imageWrap}>
+                      <Image
+                        source={{ uri: asset.secure_url }}
+                        style={styles.previewImage}
+                        resizeMode="cover"
+                        onLoadStart={() =>
+                          setCapturedAssets((prev) =>
+                            prev[a.index] ? { ...prev, [a.index]: { ...prev[a.index], imageLoading: true } } : prev
+                          )
+                        }
+                        onLoadEnd={() =>
+                          setCapturedAssets((prev) =>
+                            prev[a.index] ? { ...prev, [a.index]: { ...prev[a.index], imageLoading: false } } : prev
+                          )
+                        }
+                        onError={() =>
+                          setCapturedAssets((prev) =>
+                            prev[a.index]
+                              ? {
+                                  ...prev,
+                                  [a.index]: {
+                                    ...prev[a.index],
+                                    imageLoading: false,
+                                    imageBroken: true,
+                                    error: 'Failed to load image',
+                                  },
+                                }
+                              : prev
+                          )
+                        }
+                      />
+                      {asset.imageLoading && (
+                        <View style={styles.imgLoaderOverlay}>
+                          <ActivityIndicator size="small" color={colors.primary} />
+                        </View>
+                      )}
+                    </View>
+                  ) : hasError ? (
+                    <Text style={styles.angleIcon}>⚠️</Text>
+                  ) : (
+                    <Text style={styles.angleIcon}>📷</Text>
+                  )}
+
+                  <Text style={styles.angleLabel}>{a.label}</Text>
+                  <Text style={styles.angleDesc}>
+                    {isUploading
+                      ? 'Uploading & verifying face...'
+                      : isDone
+                      ? 'Uploaded ✓'
+                      : hasError
+                      ? asset?.error || 'Image unavailable — Tap to upload'
+                      : a.desc}
+                  </Text>
+                </TouchableOpacity>
+
+                {asset?.secure_url && !isUploading && (
+                  <View style={styles.cardActions}>
+                    <TouchableOpacity
+                      style={styles.actionChip}
+                      onPress={() => handleCaptureAngle(a.index, a.angle)}
+                    >
+                      <Text style={styles.actionChipText}>Replace</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.actionChip, styles.deleteChip]}
+                      onPress={() => handleDeleteSinglePhoto(a.index, a.label)}
+                    >
+                      <Text style={[styles.actionChipText, styles.deleteChipText]}>Delete</Text>
+                    </TouchableOpacity>
+                  </View>
                 )}
-                <Text style={styles.angleLabel}>{a.label}</Text>
-                <Text style={styles.angleDesc}>
-                  {isUploading ? 'Uploading...' : isDone ? 'Captured ✓ (Tap to retake)' : hasError ? 'Upload failed — Tap to retry' : a.desc}
-                </Text>
-              </TouchableOpacity>
+              </View>
             );
           })}
         </View>
@@ -231,13 +427,14 @@ export const FaceEnrollmentScreen: React.FC = () => {
         <View style={styles.btnArea}>
           {!enrolled ? (
             <Button
-              title="Save & Submit 6 Reference Photos"
+              title={uploadedCount === 6 ? 'Save & Submit 6 Reference Photos' : `Capture All 6 Photos (${uploadedCount}/6)`}
               onPress={handleSubmitEnrollment}
               loading={loading}
+              disabled={uploadedCount < 6}
             />
           ) : (
             <Button
-              title="Delete Biometric Reference Assets"
+              title="Delete All Biometric Reference Assets"
               variant="danger"
               onPress={handleDeleteData}
             />
@@ -267,6 +464,18 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '700',
     color: colors.textPrimary,
+  },
+  progressTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.surfaceSubtle,
+    overflow: 'hidden',
+    marginBottom: 10,
+  },
+  progressFill: {
+    height: '100%',
+    backgroundColor: colors.success,
+    borderRadius: 3,
   },
   consentDesc: {
     fontSize: 13,
@@ -307,15 +516,20 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     lineHeight: 16,
   },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginHorizontal: 16,
+    marginTop: 16,
+    marginBottom: 8,
+  },
   sectionTitle: {
     fontSize: 14,
     fontWeight: '700',
     color: colors.textSecondary,
     textTransform: 'uppercase',
     letterSpacing: 0.8,
-    marginHorizontal: 16,
-    marginTop: 16,
-    marginBottom: 8,
   },
   anglesGrid: {
     flexDirection: 'row',
@@ -326,7 +540,7 @@ const styles = StyleSheet.create({
     width: '46%',
     margin: '2%',
     backgroundColor: colors.surface,
-    padding: 14,
+    padding: 12,
     borderRadius: 14,
     borderWidth: 1.5,
     borderColor: colors.border,
@@ -336,9 +550,48 @@ const styles = StyleSheet.create({
     borderColor: colors.success,
     backgroundColor: colors.successSoft,
   },
+  previewArea: {
+    alignItems: 'center',
+    width: '100%',
+  },
+  imageWrap: {
+    width: 84,
+    height: 84,
+    borderRadius: 42,
+    overflow: 'hidden',
+    marginBottom: 8,
+    borderWidth: 2,
+    borderColor: colors.success,
+    backgroundColor: colors.surfaceSubtle,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  previewImage: {
+    width: '100%',
+    height: '100%',
+  },
+  imgLoaderOverlay: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(255,255,255,0.65)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  loadingPlaceholder: {
+    height: 84,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
+  },
+  uploadingText: {
+    fontSize: 10,
+    color: colors.primary,
+    fontWeight: '600',
+    marginTop: 4,
+  },
   angleIcon: {
-    fontSize: 28,
-    marginBottom: 6,
+    fontSize: 32,
+    marginBottom: 8,
+    marginTop: 12,
   },
   angleLabel: {
     fontSize: 12,
@@ -352,6 +605,31 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     textAlign: 'center',
     lineHeight: 14,
+  },
+  cardActions: {
+    flexDirection: 'row',
+    gap: 6,
+    marginTop: 8,
+  },
+  actionChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 6,
+    backgroundColor: colors.surfaceSubtle,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  actionChipText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  deleteChip: {
+    borderColor: colors.error,
+    backgroundColor: '#FEF2F2',
+  },
+  deleteChipText: {
+    color: colors.error,
   },
   btnArea: {
     paddingHorizontal: 16,

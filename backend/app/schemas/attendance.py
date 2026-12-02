@@ -98,6 +98,8 @@ class MarkAttendanceRequest(BaseModel):
     accuracy: float
     qr_token: Optional[str] = None  # Optional / legacy, no longer mandatory
     face_image: Optional[str] = None  # Base64 or URL of live selfie capture
+    liveness_frames: Optional[List[str]] = None
+    verification_token: Optional[str] = None
     capture_source: Optional[str] = None  # Must be 'live_camera'
     captured_at: Optional[datetime] = None
     location_timestamp: Optional[datetime] = None

@@ -559,8 +559,41 @@ async def generate_attendance_qr(
 
 class VerifyFaceRequest(BaseModel):
     face_image: str
+    liveness_frames: Optional[List[str]] = None
     capture_source: Optional[str] = "live_camera"
     captured_at: Optional[datetime] = None
+
+
+def _issue_face_verification_token(student_id: str, match_score: float) -> str:
+    from jose import jwt
+    now = datetime.now(timezone.utc)
+    return jwt.encode(
+        {
+            "purpose": "attendance_face_verify",
+            "student_id": student_id,
+            "liveness_passed": True,
+            "match_score": float(match_score),
+            "iat": int(now.timestamp()),
+            "exp": int((now + timedelta(seconds=180)).timestamp()),
+        },
+        settings.JWT_SECRET_KEY,
+        algorithm=settings.JWT_ALGORITHM,
+    )
+
+
+def _validate_face_verification_token(token: str, expected_student_id: str) -> Optional[float]:
+    from jose import jwt
+    try:
+        payload = jwt.decode(token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
+    except Exception:
+        return None
+    if payload.get("purpose") != "attendance_face_verify":
+        return None
+    if payload.get("student_id") != expected_student_id:
+        return None
+    if not payload.get("liveness_passed"):
+        return None
+    return float(payload.get("match_score") or 0.0)
 
 
 @router.post("/verify-face")
@@ -570,32 +603,33 @@ async def verify_student_face_endpoint(
 ):
     """
     Verify live front-camera selfie against ONLY the logged-in student's 6 registered photos
-    BEFORE attendance is marked.
+    using ArcFace 1:1 embeddings and anti-spoofing liveness checks BEFORE attendance is marked.
     """
     db = get_database()
     student_id = str(current_user["id"])
 
-    user_doc = await db.users.find_one({"_id": ObjectId(student_id)})
-    face_refs = user_doc.get("face_reference_photos", []) if user_doc else []
-    if not face_refs:
-        enrollment = await db.student_face_enrollments.find_one({"student_id": student_id})
-        if enrollment:
-            face_refs = [p.get("secure_url") for p in enrollment.get("photos", [])] or enrollment.get("reference_photos", [])
-
+    from backend.app.api.biometrics import get_or_sync_student_embeddings
     from backend.app.utils.face_verify import verify_live_selfie_against_references
+
+    face_refs, stored_embs = await get_or_sync_student_embeddings(db, student_id)
     verified, face_score, verify_msg = await verify_live_selfie_against_references(
         live_selfie=payload.face_image,
         reference_urls=face_refs,
         captured_at=payload.captured_at,
         capture_source=payload.capture_source,
+        stored_embeddings=stored_embs or None,
+        liveness_frames=payload.liveness_frames,
     )
     if not verified:
         raise HTTPException(status_code=403, detail=verify_msg)
 
+    verification_token = _issue_face_verification_token(student_id, face_score)
     return {
         "verified": True,
+        "liveness_verified": True,
         "match_score": face_score,
         "match_percent": int(face_score * 100),
+        "verification_token": verification_token,
         "message": verify_msg,
     }
 
@@ -697,35 +731,45 @@ async def mark_student_attendance(
         if datetime.utcnow() > token_doc["expires_at"]:
             raise HTTPException(status_code=400, detail="This QR code has expired.")
 
-    # 4. Face Verification FIRST (before duplicate check) so wrong/multi-face selfies are always caught
-    user_doc = await db.users.find_one({"_id": ObjectId(student_id)})
-    face_refs = user_doc.get("face_reference_photos", []) if user_doc else []
-    if not face_refs:
-        enrollment = await db.student_face_enrollments.find_one({"student_id": student_id})
-        if enrollment:
-            face_refs = [p.get("secure_url") for p in enrollment.get("photos", [])] or enrollment.get("reference_photos", [])
-
+    # 4. Face Verification FIRST (before duplicate check) so wrong/multi-face selfies are always caught.
+    # Never trust client-side face_verified boolean; require a valid server-issued verification_token OR live re-verification.
     face_score = None
     liveness_method = "manual_fallback"
     if payload.manual_fallback:
         verification_method = "manual_fallback"
         verification_status = "pending_verification" if not payload.manual_verified_by else "verified"
     else:
-        from backend.app.utils.face_verify import verify_live_selfie_against_references
-        verified, face_score, verify_msg = await verify_live_selfie_against_references(
-            live_selfie=payload.face_image,
-            reference_urls=face_refs,
-            captured_at=payload.captured_at,
-            capture_source=payload.capture_source,
+        token_score = (
+            _validate_face_verification_token(payload.verification_token, student_id)
+            if payload.verification_token
+            else None
         )
-        if not verified:
-            return JSONResponse(
-                status_code=403,
-                content={"code": "FACE_MISMATCH", "detail": verify_msg},
+        if token_score is not None:
+            face_score = token_score
+            verification_method = "face_geofence"
+            verification_status = "verified"
+            liveness_method = "arcface_1to1_and_liveness_token"
+        else:
+            from backend.app.api.biometrics import get_or_sync_student_embeddings
+            from backend.app.utils.face_verify import verify_live_selfie_against_references
+
+            face_refs, stored_embs = await get_or_sync_student_embeddings(db, student_id)
+            verified, face_score, verify_msg = await verify_live_selfie_against_references(
+                live_selfie=payload.face_image,
+                reference_urls=face_refs,
+                captured_at=payload.captured_at,
+                capture_source=payload.capture_source,
+                stored_embeddings=stored_embs or None,
+                liveness_frames=payload.liveness_frames,
             )
-        verification_method = "face_geofence"
-        verification_status = "verified"
-        liveness_method = "opencv_face_detection_and_1to1_match"
+            if not verified:
+                return JSONResponse(
+                    status_code=403,
+                    content={"code": "FACE_MISMATCH", "detail": verify_msg},
+                )
+            verification_method = "face_geofence"
+            verification_status = "verified"
+            liveness_method = "arcface_1to1_and_liveness"
 
     # 5. Check duplicate attendance for (student_id, hostel_id, session_id, business_date)
     local_date_str = _get_business_attendance_date(session, ist_now)

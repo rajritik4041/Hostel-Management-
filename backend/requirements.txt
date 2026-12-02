@@ -15,5 +15,6 @@ reportlab==4.2.5
 pillow>=11.0.0
 opencv-python-headless>=4.10.0
 numpy>=1.26.0
+onnxruntime>=1.19.0
 pytest==8.3.4
 pytest-asyncio==0.25.0
