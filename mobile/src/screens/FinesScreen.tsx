@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity, Alert, RefreshControl, Modal, ScrollView
 } from 'react-native';
@@ -14,7 +14,9 @@ import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
 import { Input } from '../components/Input';
 import { StatWidget } from '../components/StatWidget';
-import { colors } from '../theme/colors';
+import { ThemeColors } from '../theme/colors';
+import { useTheme } from '../contexts/ThemeContext';
+import { fontFamilies } from '../theme/typography';
 import { ACADEMIC_YEAR_FILTERS } from '../config/academics';
 
 const FINE_CATEGORIES = [
@@ -28,6 +30,8 @@ const FINE_CATEGORIES = [
 ];
 
 export const FinesScreen: React.FC = () => {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
@@ -459,7 +463,7 @@ export const FinesScreen: React.FC = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   list: { paddingVertical: 10 },
   summaryWrap: { paddingHorizontal: 12, marginBottom: 8 },

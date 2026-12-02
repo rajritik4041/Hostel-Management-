@@ -1,5 +1,6 @@
-// Secure Token Storage Abstraction
+// Secure Token & Preferences Storage Abstraction
 let memoryStorage: Record<string, string> = {};
+let themePreference: 'system' | 'light' | 'dark' = 'system';
 
 export const authStorage = {
   async setTokens(accessToken: string, refreshToken: string): Promise<void> {
@@ -29,7 +30,15 @@ export const authStorage = {
     }
   },
 
+  async setThemeMode(mode: 'system' | 'light' | 'dark'): Promise<void> {
+    themePreference = mode;
+  },
+
+  async getThemeMode(): Promise<'system' | 'light' | 'dark'> {
+    return themePreference;
+  },
+
   async clear(): Promise<void> {
     memoryStorage = {};
-  }
+  },
 };

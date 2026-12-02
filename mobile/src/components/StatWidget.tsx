@@ -1,26 +1,51 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { colors } from '../theme/colors';
+import { useTheme } from '../contexts/ThemeContext';
+import { fontFamilies } from '../theme/typography';
 
 interface StatWidgetProps {
   label: string;
   value: string | number;
   subtext?: string;
   color?: string;
-  icon?: string;
+  icon?: React.ReactNode;
 }
 
 export const StatWidget: React.FC<StatWidgetProps> = ({
   label,
   value,
   subtext,
-  color = colors.primary,
+  color,
+  icon,
 }) => {
+  const { colors, isDark } = useTheme();
+  const accentColor = color || colors.primary;
+
   return (
-    <View style={styles.card}>
-      <Text style={styles.label}>{label}</Text>
-      <Text style={[styles.value, { color }]}>{value}</Text>
-      {subtext ? <Text style={styles.subtext}>{subtext}</Text> : null}
+    <View
+      style={[
+        styles.card,
+        {
+          backgroundColor: colors.surface,
+          borderColor: colors.border,
+          shadowColor: isDark ? '#000' : '#0F172A',
+        },
+      ]}
+    >
+      <View style={styles.topRow}>
+        <Text style={[styles.label, { color: colors.textSecondary }]} numberOfLines={1}>
+          {label}
+        </Text>
+        {icon ? <View>{icon}</View> : null}
+      </View>
+      <Text style={[styles.value, { color: accentColor }]} numberOfLines={1}>
+        {value}
+      </Text>
+      {subtext ? (
+        <Text style={[styles.subtext, { color: colors.textMuted }]} numberOfLines={1}>
+          {subtext}
+        </Text>
+      ) : null}
     </View>
   );
 };
@@ -28,33 +53,35 @@ export const StatWidget: React.FC<StatWidgetProps> = ({
 const styles = StyleSheet.create({
   card: {
     flex: 1,
-    backgroundColor: colors.surface,
     padding: 14,
-    borderRadius: 14,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: colors.border,
     marginHorizontal: 4,
     marginVertical: 4,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.03,
-    shadowRadius: 4,
-    elevation: 1,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   label: {
+    fontFamily: fontFamilies.semibold,
     fontSize: 11,
-    color: colors.textSecondary,
-    fontWeight: '600',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
+    flex: 1,
   },
   value: {
+    fontFamily: fontFamilies.bold,
     fontSize: 22,
-    fontWeight: '800',
     marginVertical: 4,
   },
   subtext: {
+    fontFamily: fontFamilies.regular,
     fontSize: 11,
-    color: colors.textMuted,
   },
 });

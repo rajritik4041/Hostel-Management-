@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity, Modal,
   ScrollView, Alert, RefreshControl
@@ -10,7 +10,9 @@ import { Card } from '../components/Card';
 import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
 import { Input } from '../components/Input';
-import { colors } from '../theme/colors';
+import { ThemeColors } from '../theme/colors';
+import { useTheme } from '../contexts/ThemeContext';
+import { fontFamilies } from '../theme/typography';
 
 const AVAILABLE_PERMISSIONS = [
   { key: 'view_students', label: 'View Students' },
@@ -26,6 +28,8 @@ const AVAILABLE_PERMISSIONS = [
 ];
 
 export const StaffManagementScreen: React.FC = () => {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const navigation = useNavigation();
   const [staffList, setStaffList] = useState<any[]>([]);
   const [hostels, setHostels] = useState<any[]>([]);
@@ -455,7 +459,7 @@ export const StaffManagementScreen: React.FC = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   filterBar: { paddingVertical: 10, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border },
   filterPill: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, backgroundColor: colors.surfaceSubtle },

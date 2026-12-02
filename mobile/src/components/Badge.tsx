@@ -1,13 +1,23 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
-import { colors } from '../theme/colors';
+import { View, Text, StyleSheet, ViewStyle } from 'react-native';
+import { useTheme } from '../contexts/ThemeContext';
+import { fontFamilies } from '../theme/typography';
 
 interface BadgeProps {
   label: string;
   variant?: 'success' | 'warning' | 'danger' | 'info' | 'neutral' | 'primary';
+  dot?: boolean;
+  style?: ViewStyle;
 }
 
-export const Badge: React.FC<BadgeProps> = ({ label, variant = 'info' }) => {
+export const StatusBadge: React.FC<BadgeProps> = ({
+  label,
+  variant = 'info',
+  dot = false,
+  style,
+}) => {
+  const { colors } = useTheme();
+
   const getColors = () => {
     switch (variant) {
       case 'success':
@@ -28,23 +38,36 @@ export const Badge: React.FC<BadgeProps> = ({ label, variant = 'info' }) => {
   const styleColors = getColors();
 
   return (
-    <View style={[styles.badge, { backgroundColor: styleColors.bg }]}>
-      <Text style={[styles.label, { color: styleColors.text }]}>{label}</Text>
+    <View style={[styles.badge, { backgroundColor: styleColors.bg }, style]}>
+      {dot ? <View style={[styles.dot, { backgroundColor: styleColors.text }]} /> : null}
+      <Text style={[styles.label, { color: styleColors.text }]} numberOfLines={1}>
+        {label}
+      </Text>
     </View>
   );
 };
 
+export const Badge = StatusBadge;
+
 const styles = StyleSheet.create({
   badge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
     alignSelf: 'flex-start',
   },
+  dot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    marginRight: 6,
+  },
   label: {
+    fontFamily: fontFamilies.bold,
     fontSize: 11,
-    fontWeight: '700',
     textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    letterSpacing: 0.4,
   },
 });

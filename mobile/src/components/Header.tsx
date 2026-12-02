@@ -1,7 +1,9 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, StatusBar } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors } from '../theme/colors';
+import { useTheme } from '../contexts/ThemeContext';
+import { fontFamilies } from '../theme/typography';
+import { AppIcon } from './AppIcon';
 
 interface HeaderProps {
   title: string;
@@ -11,31 +13,69 @@ interface HeaderProps {
     label: string;
     onPress: () => void;
   };
+  rightElement?: React.ReactNode;
 }
 
-export const Header: React.FC<HeaderProps> = ({ title, subtitle, onBack, rightAction }) => {
+export const AppHeader: React.FC<HeaderProps> = ({
+  title,
+  subtitle,
+  onBack,
+  rightAction,
+  rightElement,
+}) => {
   const insets = useSafeAreaInsets();
+  const { colors, isDark } = useTheme();
 
   return (
-    <View style={[styles.container, { paddingTop: Math.max(insets.top, 12) }]}>
-      <StatusBar barStyle="light-content" />
+    <View
+      style={[
+        styles.container,
+        {
+          paddingTop: Math.max(insets.top, 12),
+          backgroundColor: colors.surface,
+          borderBottomColor: colors.border,
+        },
+      ]}
+    >
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <View style={styles.content}>
         {onBack ? (
-          <TouchableOpacity onPress={onBack} style={styles.backButton}>
-            <Text style={styles.backText}>‹</Text>
+          <TouchableOpacity
+            onPress={onBack}
+            activeOpacity={0.7}
+            style={[
+              styles.backButton,
+              { backgroundColor: colors.surfaceSubtle, borderColor: colors.border },
+            ]}
+          >
+            <AppIcon name="back" size={20} color={colors.textPrimary} strokeWidth={2.2} />
           </TouchableOpacity>
         ) : (
           <View style={styles.placeholder} />
         )}
 
         <View style={styles.titleContainer}>
-          <Text style={styles.title} numberOfLines={1}>{title}</Text>
-          {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+          <Text style={[styles.title, { color: colors.textPrimary }]} numberOfLines={1}>
+            {title}
+          </Text>
+          {subtitle ? (
+            <Text style={[styles.subtitle, { color: colors.textSecondary }]} numberOfLines={1}>
+              {subtitle}
+            </Text>
+          ) : null}
         </View>
 
-        {rightAction ? (
-          <TouchableOpacity onPress={rightAction.onPress} style={styles.rightButton}>
-            <Text style={styles.rightActionText}>{rightAction.label}</Text>
+        {rightElement ? (
+          rightElement
+        ) : rightAction ? (
+          <TouchableOpacity
+            onPress={rightAction.onPress}
+            activeOpacity={0.8}
+            style={[styles.rightButton, { backgroundColor: colors.primary }]}
+          >
+            <Text style={[styles.rightActionText, { color: colors.textInverse }]} numberOfLines={1}>
+              {rightAction.label}
+            </Text>
           </TouchableOpacity>
         ) : (
           <View style={styles.placeholder} />
@@ -45,63 +85,53 @@ export const Header: React.FC<HeaderProps> = ({ title, subtitle, onBack, rightAc
   );
 };
 
+export const Header = AppHeader;
+
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: colors.navy,
-    paddingTop: 12,
-    paddingBottom: 16,
+    paddingBottom: 14,
     paddingHorizontal: 16,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.08)',
   },
   content: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    minHeight: 40,
   },
   backButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  backText: {
-    color: colors.textInverse,
-    fontSize: 26,
-    lineHeight: 28,
-    fontWeight: '300',
   },
   titleContainer: {
     flex: 1,
     alignItems: 'center',
-    paddingHorizontal: 8,
+    paddingHorizontal: 10,
   },
   title: {
-    color: colors.textInverse,
-    fontSize: 18,
-    fontWeight: '700',
+    fontFamily: fontFamilies.bold,
+    fontSize: 17,
     letterSpacing: -0.3,
   },
   subtitle: {
-    color: colors.textMuted,
+    fontFamily: fontFamilies.regular,
     fontSize: 12,
-    fontWeight: '500',
     marginTop: 2,
   },
   rightButton: {
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    backgroundColor: colors.primary,
-    borderRadius: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
   },
   rightActionText: {
-    color: colors.textInverse,
+    fontFamily: fontFamilies.semibold,
     fontSize: 12,
-    fontWeight: '600',
   },
   placeholder: {
-    width: 36,
+    width: 38,
   },
 });

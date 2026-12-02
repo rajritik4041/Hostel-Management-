@@ -201,7 +201,7 @@ export interface AppNotification {
 export type RootStackParamList = {
   Splash: undefined;
   Onboarding: undefined;
-  Login: undefined;
+  Login: { portal?: 'student' | 'warden' | 'admin' } | undefined;
   Register: { email?: string };
   VerifyOtp: { email: string; purpose: 'registration' | 'password_reset' };
   ForgotPassword: undefined;

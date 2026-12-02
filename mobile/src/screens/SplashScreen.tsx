@@ -1,14 +1,36 @@
-import React, { useEffect } from 'react';
-import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { View, Text, StyleSheet, ActivityIndicator, Animated, StatusBar } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types';
 import { useAuth } from '../contexts/AuthContext';
-import { colors } from '../theme/colors';
+import { useTheme } from '../contexts/ThemeContext';
+import { HostelOSLogo } from '../components/HostelOSLogo';
+import { fontFamilies } from '../theme/typography';
 
 export const SplashScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { user, isLoading } = useAuth();
+  const { colors, isDark } = useTheme();
+
+  const scaleAnim = useRef(new Animated.Value(0.9)).current;
+  const opacityAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    Animated.parallel([
+      Animated.spring(scaleAnim, {
+        toValue: 1,
+        tension: 60,
+        friction: 7,
+        useNativeDriver: true,
+      }),
+      Animated.timing(opacityAnim, {
+        toValue: 1,
+        duration: 450,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [scaleAnim, opacityAnim]);
 
   useEffect(() => {
     if (!isLoading) {
@@ -39,12 +61,21 @@ export const SplashScreen: React.FC = () => {
   }, [user, isLoading, navigation]);
 
   return (
-    <View style={styles.container}>
-      <View style={styles.logoContainer}>
-        <Text style={styles.logoBadge}>HOSTELOS</Text>
-        <Text style={styles.tagline}>Smart Hostel Management & Geo-Fenced Attendance</Text>
+    <View style={[styles.container, { backgroundColor: isDark ? '#0B1120' : '#0F172A' }]}>
+      <StatusBar barStyle="light-content" />
+      <Animated.View
+        style={[
+          styles.logoContainer,
+          { opacity: opacityAnim, transform: [{ scale: scaleAnim }] },
+        ]}
+      >
+        <HostelOSLogo variant="full" size={76} lightText />
+      </Animated.View>
+
+      <View style={styles.footer}>
+        <ActivityIndicator size="small" color={colors.accent} />
+        <Text style={styles.loadingText}>Initializing HostelOS Workspace...</Text>
       </View>
-      <ActivityIndicator size="large" color={colors.primaryLight} style={styles.loader} />
     </View>
   );
 };
@@ -52,28 +83,23 @@ export const SplashScreen: React.FC = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.navy,
     justifyContent: 'center',
     alignItems: 'center',
+    paddingHorizontal: 24,
   },
   logoContainer: {
     alignItems: 'center',
   },
-  logoBadge: {
-    fontSize: 40,
-    fontWeight: '900',
-    color: colors.textInverse,
-    letterSpacing: 2,
+  footer: {
+    position: 'absolute',
+    bottom: 52,
+    alignItems: 'center',
   },
-  tagline: {
-    fontSize: 13,
-    color: colors.textMuted,
-    marginTop: 8,
-    textAlign: 'center',
-    paddingHorizontal: 32,
-    fontWeight: '500',
-  },
-  loader: {
-    marginTop: 40,
+  loadingText: {
+    fontFamily: fontFamilies.regular,
+    fontSize: 12,
+    color: '#94A3B8',
+    marginTop: 10,
+    letterSpacing: 0.3,
   },
 });

@@ -4,13 +4,16 @@ import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types';
 import { authApi } from '../services/api';
-import { Input } from '../components/Input';
-import { Button } from '../components/Button';
-import { Header } from '../components/Header';
-import { colors } from '../theme/colors';
+import { useTheme } from '../contexts/ThemeContext';
+import { AppInput } from '../components/Input';
+import { AppButton } from '../components/Button';
+import { AppHeader } from '../components/Header';
+import { AppIcon } from '../components/AppIcon';
+import { fontFamilies } from '../theme/typography';
 
 export const ForgotPasswordScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const { colors } = useTheme();
 
   const [step, setStep] = useState<'email' | 'reset'>('email');
   const [email, setEmail] = useState('');
@@ -62,37 +65,42 @@ export const ForgotPasswordScreen: React.FC = () => {
   };
 
   return (
-    <View style={styles.container}>
-      <Header title="Password Recovery" onBack={() => navigation.goBack()} />
-      <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.card}>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <AppHeader
+        title="Password Recovery"
+        subtitle="Secure account reset"
+        onBack={() => navigation.goBack()}
+      />
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           {errorMsg ? (
-            <View style={styles.errorBanner}>
-              <Text style={styles.errorText}>{errorMsg}</Text>
+            <View style={[styles.errorBanner, { backgroundColor: colors.errorSoft }]}>
+              <Text style={[styles.errorText, { color: colors.error }]}>{errorMsg}</Text>
             </View>
           ) : null}
 
           {step === 'email' ? (
             <>
-              <Text style={styles.infoText}>
+              <Text style={[styles.infoText, { color: colors.textSecondary }]}>
                 Enter your official college email. We will send a one-time verification code to reset your password.
               </Text>
-              <Input
+              <AppInput
                 label="Official Email"
                 placeholder="student.name@college.edu"
                 keyboardType="email-address"
                 autoCapitalize="none"
+                leftIcon={<AppIcon name="mail" size={17} color={colors.textSecondary} />}
                 value={email}
                 onChangeText={setEmail}
               />
-              <Button title="Send Recovery Code" onPress={handleSendResetOtp} loading={loading} />
+              <AppButton title="Send Recovery Code" onPress={handleSendResetOtp} loading={loading} />
             </>
           ) : (
             <>
-              <Text style={styles.infoText}>
+              <Text style={[styles.infoText, { color: colors.textSecondary }]}>
                 Enter the recovery code sent to {email} and your new password.
               </Text>
-              <Input
+              <AppInput
                 label="Recovery Code (OTP)"
                 placeholder="123456"
                 keyboardType="number-pad"
@@ -100,14 +108,16 @@ export const ForgotPasswordScreen: React.FC = () => {
                 value={otp}
                 onChangeText={setOtp}
               />
-              <Input
+              <AppInput
                 label="New Password"
                 placeholder="Minimum 8 characters"
                 secureTextEntry
+                showPasswordToggle
+                leftIcon={<AppIcon name="lock" size={17} color={colors.textSecondary} />}
                 value={newPassword}
                 onChangeText={setNewPassword}
               />
-              <Button title="Set New Password" onPress={handleResetPassword} loading={loading} />
+              <AppButton title="Set New Password" onPress={handleResetPassword} loading={loading} />
             </>
           )}
         </View>
@@ -119,34 +129,28 @@ export const ForgotPasswordScreen: React.FC = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.background,
   },
   content: {
-    padding: 16,
-    justifyContent: 'center',
+    padding: 18,
   },
   card: {
-    backgroundColor: colors.surface,
-    padding: 20,
-    borderRadius: 16,
+    borderRadius: 20,
+    padding: 18,
     borderWidth: 1,
-    borderColor: colors.border,
-    elevation: 2,
   },
   infoText: {
-    fontSize: 14,
-    color: colors.textSecondary,
+    fontFamily: fontFamilies.regular,
+    fontSize: 13,
     lineHeight: 20,
-    marginBottom: 16,
+    marginBottom: 12,
   },
   errorBanner: {
-    backgroundColor: colors.errorSoft,
     padding: 10,
-    borderRadius: 8,
+    borderRadius: 10,
     marginBottom: 12,
   },
   errorText: {
-    color: colors.error,
+    fontFamily: fontFamilies.semibold,
     fontSize: 13,
   },
 });

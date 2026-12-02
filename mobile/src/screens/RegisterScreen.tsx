@@ -2,15 +2,21 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RootStackParamList } from '../types';
 import { useAuth } from '../contexts/AuthContext';
-import { Input } from '../components/Input';
-import { Button } from '../components/Button';
-import { colors } from '../theme/colors';
+import { useTheme } from '../contexts/ThemeContext';
+import { AppInput } from '../components/Input';
+import { AppButton } from '../components/Button';
+import { AppHeader } from '../components/Header';
+import { AppIcon } from '../components/AppIcon';
+import { fontFamilies } from '../theme/typography';
 
 export const RegisterScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { sendOtp } = useAuth();
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
 
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
@@ -35,7 +41,11 @@ export const RegisterScreen: React.FC = () => {
         [
           {
             text: 'Enter Code',
-            onPress: () => navigation.navigate('VerifyOtp', { email: email.trim().toLowerCase(), purpose: 'registration' }),
+            onPress: () =>
+              navigation.navigate('VerifyOtp', {
+                email: email.trim().toLowerCase(),
+                purpose: 'registration',
+              }),
           },
         ]
       );
@@ -45,142 +55,141 @@ export const RegisterScreen: React.FC = () => {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-      <View style={styles.header}>
-        <Text style={styles.brandTitle}>Account Activation</Text>
-        <Text style={styles.subtitle}>Enter your pre-approved college email to receive a secure OTP</Text>
-      </View>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <AppHeader
+        title="Account Activation"
+        subtitle="Verify your institutional email"
+        onBack={() => navigation.goBack()}
+      />
+      <ScrollView
+        contentContainerStyle={[
+          styles.container,
+          { paddingBottom: Math.max(insets.bottom, 24) + 16 },
+        ]}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          {errorMsg ? (
+            <View style={[styles.errorBanner, { backgroundColor: colors.errorSoft }]}>
+              <Text style={[styles.errorText, { color: colors.error }]}>{errorMsg}</Text>
+            </View>
+          ) : null}
 
-      <View style={styles.card}>
-        {errorMsg ? (
-          <View style={styles.errorBanner}>
-            <Text style={styles.errorText}>{errorMsg}</Text>
+          <View style={[styles.infoBox, { backgroundColor: colors.primarySoft, borderColor: colors.primaryLight }]}>
+            <View style={styles.infoTitleRow}>
+              <AppIcon name="shield" size={16} color={colors.primary} />
+              <Text style={[styles.infoTitle, { color: colors.primary }]}>Pre-Approved Roster</Text>
+            </View>
+            <Text style={[styles.infoDesc, { color: colors.textSecondary }]}>
+              Only students and staff with pre-approved records in the college administrative roster can activate their HostelOS accounts.
+            </Text>
           </View>
-        ) : null}
 
-        <View style={styles.infoBox}>
-          <Text style={styles.infoTitle}>Registration Notice</Text>
-          <Text style={styles.infoDesc}>
-            Only students and staff with pre-approved records in the college administrative roster can activate their accounts.
-          </Text>
+          <AppInput
+            label="Official College Email"
+            placeholder="student.name@college.edu"
+            keyboardType="email-address"
+            autoCapitalize="none"
+            leftIcon={<AppIcon name="mail" size={17} color={colors.textSecondary} />}
+            value={email}
+            onChangeText={(txt) => {
+              setEmail(txt);
+              setErrorMsg('');
+            }}
+          />
+
+          <AppButton
+            title="Send Verification Code"
+            onPress={handleSendOtp}
+            loading={loading}
+            style={{ marginTop: 8 }}
+          />
+
+          <TouchableOpacity
+            onPress={() => setEmail('student.rahul@college.edu')}
+            style={[styles.hintBtn, { backgroundColor: colors.surfaceSubtle }]}
+          >
+            <Text style={[styles.hintText, { color: colors.primary }]}>
+              Use Sample Approved Email: student.rahul@college.edu
+            </Text>
+          </TouchableOpacity>
         </View>
 
-        <Input
-          label="Official College Email"
-          placeholder="student.name@college.edu"
-          keyboardType="email-address"
-          autoCapitalize="none"
-          value={email}
-          onChangeText={(txt) => { setEmail(txt); setErrorMsg(''); }}
-        />
-
-        <Button
-          title="Send Verification Code"
-          onPress={handleSendOtp}
-          loading={loading}
-          style={styles.submitBtn}
-        />
-
-        <TouchableOpacity onPress={() => setEmail('student.rahul@college.edu')} style={styles.hintBtn}>
-          <Text style={styles.hintText}>Use Sample Approved Email: student.rahul@college.edu</Text>
-        </TouchableOpacity>
-      </View>
-
-      <View style={styles.footer}>
-        <Text style={styles.footerText}>Already activated?</Text>
-        <TouchableOpacity onPress={() => navigation.navigate('Login')}>
-          <Text style={styles.loginLink}> Sign In</Text>
-        </TouchableOpacity>
-      </View>
-    </ScrollView>
+        <View style={styles.footer}>
+          <Text style={[styles.footerText, { color: colors.textSecondary }]}>
+            Already activated?
+          </Text>
+          <TouchableOpacity onPress={() => navigation.navigate('Login')}>
+            <Text style={[styles.loginLink, { color: colors.primary }]}> Sign In</Text>
+          </TouchableOpacity>
+        </View>
+      </ScrollView>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
   container: {
     flexGrow: 1,
-    backgroundColor: colors.navy,
-    padding: 20,
+    padding: 18,
     justifyContent: 'center',
   },
-  header: {
-    alignItems: 'center',
-    marginBottom: 24,
-  },
-  brandTitle: {
-    fontSize: 26,
-    fontWeight: '800',
-    color: colors.textInverse,
-    textAlign: 'center',
-  },
-  subtitle: {
-    fontSize: 13,
-    color: colors.textMuted,
-    marginTop: 6,
-    textAlign: 'center',
-    paddingHorizontal: 16,
-  },
   card: {
-    backgroundColor: colors.surface,
     borderRadius: 20,
-    padding: 20,
-    elevation: 4,
-  },
-  infoBox: {
-    backgroundColor: colors.infoSoft,
-    padding: 12,
-    borderRadius: 10,
-    marginBottom: 16,
-    borderLeftWidth: 4,
-    borderLeftColor: colors.info,
-  },
-  infoTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.info,
-    marginBottom: 2,
-    textTransform: 'uppercase',
-  },
-  infoDesc: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    lineHeight: 16,
+    padding: 18,
+    borderWidth: 1,
   },
   errorBanner: {
-    backgroundColor: colors.errorSoft,
     padding: 10,
-    borderRadius: 8,
+    borderRadius: 10,
     marginBottom: 12,
   },
   errorText: {
-    color: colors.error,
+    fontFamily: fontFamilies.semibold,
     fontSize: 13,
-    fontWeight: '500',
   },
-  submitBtn: {
-    marginTop: 12,
+  infoBox: {
+    padding: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+    marginBottom: 12,
+  },
+  infoTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 4,
+  },
+  infoTitle: {
+    fontFamily: fontFamilies.bold,
+    fontSize: 13,
+  },
+  infoDesc: {
+    fontFamily: fontFamilies.regular,
+    fontSize: 12,
+    lineHeight: 18,
   },
   hintBtn: {
     marginTop: 12,
+    padding: 10,
+    borderRadius: 10,
     alignItems: 'center',
   },
   hintText: {
+    fontFamily: fontFamilies.semibold,
     fontSize: 12,
-    color: colors.primary,
-    fontWeight: '600',
   },
   footer: {
     flexDirection: 'row',
     justifyContent: 'center',
-    marginTop: 24,
+    marginTop: 20,
   },
   footerText: {
-    color: colors.textMuted,
-    fontSize: 14,
+    fontFamily: fontFamilies.regular,
+    fontSize: 13,
   },
   loginLink: {
-    color: colors.primaryLight,
-    fontWeight: '700',
-    fontSize: 14,
+    fontFamily: fontFamilies.bold,
+    fontSize: 13,
   },
 });

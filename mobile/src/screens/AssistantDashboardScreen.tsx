@@ -1,18 +1,29 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl } from 'react-native';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  RefreshControl,
+} from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types';
 import { useAuth } from '../contexts/AuthContext';
+import { useTheme } from '../contexts/ThemeContext';
 import { mainApi } from '../services/api';
-import { Header } from '../components/Header';
-import { Card } from '../components/Card';
-import { Badge } from '../components/Badge';
-import { colors } from '../theme/colors';
+import { AppHeader } from '../components/Header';
+import { AppCard } from '../components/Card';
+import { StatusBadge } from '../components/Badge';
+import { SectionHeader } from '../components/SectionHeader';
+import { AppIcon, IconName } from '../components/AppIcon';
+import { fontFamilies } from '../theme/typography';
 
 export const AssistantDashboardScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { user } = useAuth();
+  const { colors } = useTheme();
   const [data, setData] = useState<any>(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -37,217 +48,183 @@ export const AssistantDashboardScreen: React.FC = () => {
     setRefreshing(false);
   };
 
+  const ops: Array<{
+    visible: boolean;
+    title: string;
+    desc: string;
+    icon: IconName;
+    tint: string;
+    onPress: () => void;
+  }> = [
+    {
+      visible: Boolean(
+        user?.permissions?.includes('set_attendance_schedule') ||
+          user?.permissions?.includes('manage_attendance')
+      ),
+      title: 'Attendance Schedule & Reports',
+      desc: 'Configure roll call timings & view hostel reports',
+      icon: 'calendar',
+      tint: colors.primary,
+      onPress: () => navigation.navigate('AttendanceSchedule', { hostelId }),
+    },
+    {
+      visible: Boolean(user?.permissions?.includes('view_students')),
+      title: 'Student Directory',
+      desc: 'View assigned hostel students & profiles',
+      icon: 'users',
+      tint: colors.accent,
+      onPress: () => navigation.navigate('StudentManagement', { hostelId }),
+    },
+    {
+      visible: true,
+      title: 'Room & Furniture Inspection',
+      desc: 'Record conditions of fans, tables, chairs, and cupboards',
+      icon: 'bed',
+      tint: colors.primaryLight,
+      onPress: () => navigation.navigate('RoomList', { hostelId }),
+    },
+    {
+      visible: true,
+      title: 'Roll Call Records',
+      desc: 'Verify student check-in timestamps and GPS accuracy',
+      icon: 'activity',
+      tint: colors.success,
+      onPress: () => navigation.navigate('AttendanceHistory', { hostelId }),
+    },
+    {
+      visible: true,
+      title: 'Fine Management',
+      desc: 'Impose fines and view hostel payment status',
+      icon: 'credit-card',
+      tint: colors.error,
+      onPress: () => navigation.navigate('FinesList'),
+    },
+    {
+      visible: true,
+      title: 'Notices & Circulars',
+      desc: 'View and manage hostel announcements',
+      icon: 'bell',
+      tint: colors.warning,
+      onPress: () => navigation.navigate('NotificationCenter'),
+    },
+  ];
+
+  const visibleOps = ops.filter((o) => o.visible);
+
   return (
-    <View style={styles.container}>
-      <Header
-        title="Assistant Warden Portal"
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <AppHeader
+        title="Assistant Warden"
         subtitle={data?.hostel_name || hostelId}
-        rightAction={{
-          label: 'Settings',
-          onPress: () => navigation.navigate('Settings'),
-        }}
+        rightElement={
+          <TouchableOpacity
+            onPress={() => navigation.navigate('Settings')}
+            style={[styles.iconBtn, { backgroundColor: colors.surfaceSubtle, borderColor: colors.border }]}
+          >
+            <AppIcon name="settings" size={18} color={colors.textPrimary} />
+          </TouchableOpacity>
+        }
       />
 
       <ScrollView
         contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} />}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} />
+        }
       >
-        <Card>
+        <AppCard>
           <View style={styles.badgeRow}>
-            <Text style={styles.welcomeText}>Welcome, {user?.full_name}</Text>
-            <Badge label="Assistant" variant="info" />
+            <Text style={[styles.welcomeText, { color: colors.textPrimary }]}>
+              Welcome, {user?.full_name}
+            </Text>
+            <StatusBadge label="Assistant" variant="info" dot />
           </View>
-          <Text style={styles.desc}>
-            Assigned to {data?.hostel_name || hostelId}. You can inspect rooms, update inventory conditions, and assist during roll call sessions.
+          <Text style={[styles.desc, { color: colors.textSecondary }]}>
+            Assigned to {data?.hostel_name || hostelId}. Inspect rooms, update inventory conditions, and assist during roll call sessions.
           </Text>
-        </Card>
+        </AppCard>
 
-        <Text style={styles.sectionTitle}>Delegated Operations</Text>
-        <Card>
-          {(user?.permissions?.includes('set_attendance_schedule') || user?.permissions?.includes('manage_attendance')) && (
-            <>
-              <TouchableOpacity
-                style={styles.menuRow}
-                onPress={() => navigation.navigate('AttendanceSchedule', { hostelId })}
-              >
-                <Text style={styles.menuIcon}>⏰</Text>
-                <View style={styles.menuText}>
-                  <Text style={styles.menuTitle}>Attendance Schedule & Reports</Text>
-                  <Text style={styles.menuDesc}>Configure roll call timings & view hostel reports</Text>
+        <SectionHeader title="Delegated Operations" subtitle="Stay connected. Stay organized." />
+        <AppCard style={{ paddingVertical: 6 }}>
+          {visibleOps.map((op, index) => (
+            <View key={op.title}>
+              <TouchableOpacity style={styles.menuRow} activeOpacity={0.75} onPress={op.onPress}>
+                <View style={[styles.menuIconWrap, { backgroundColor: `${op.tint}1A` }]}>
+                  <AppIcon name={op.icon} size={19} color={op.tint} />
                 </View>
-                <Text style={styles.arrow}>›</Text>
-              </TouchableOpacity>
-              <View style={styles.divider} />
-            </>
-          )}
-
-          {user?.permissions?.includes('view_students') && (
-            <>
-              <TouchableOpacity
-                style={styles.menuRow}
-                onPress={() => navigation.navigate('StudentManagement', { hostelId })}
-              >
-                <Text style={styles.menuIcon}>🎓</Text>
                 <View style={styles.menuText}>
-                  <Text style={styles.menuTitle}>Student Directory</Text>
-                  <Text style={styles.menuDesc}>View assigned hostel students & profiles</Text>
+                  <Text style={[styles.menuTitle, { color: colors.textPrimary }]}>{op.title}</Text>
+                  <Text style={[styles.menuDesc, { color: colors.textSecondary }]}>{op.desc}</Text>
                 </View>
-                <Text style={styles.arrow}>›</Text>
+                <AppIcon name="chevron-right" size={18} color={colors.textMuted} />
               </TouchableOpacity>
-              <View style={styles.divider} />
-            </>
-          )}
-
-          <TouchableOpacity
-            style={styles.menuRow}
-            onPress={() => navigation.navigate('RoomList', { hostelId })}
-          >
-            <Text style={styles.menuIcon}>🛏️</Text>
-            <View style={styles.menuText}>
-              <Text style={styles.menuTitle}>Room & Furniture Inspection</Text>
-              <Text style={styles.menuDesc}>Record conditions of fans, tables, chairs, and cupboards</Text>
+              {index < visibleOps.length - 1 ? (
+                <View style={[styles.divider, { backgroundColor: colors.border }]} />
+              ) : null}
             </View>
-            <Text style={styles.arrow}>›</Text>
-          </TouchableOpacity>
-
-          <View style={styles.divider} />
-
-          <TouchableOpacity
-            style={styles.menuRow}
-            onPress={() => navigation.navigate('AttendanceHistory', { hostelId })}
-          >
-            <Text style={styles.menuIcon}>📋</Text>
-            <View style={styles.menuText}>
-              <Text style={styles.menuTitle}>Roll Call Records</Text>
-              <Text style={styles.menuDesc}>Verify student check-in timestamps and GPS accuracy</Text>
-            </View>
-            <Text style={styles.arrow}>›</Text>
-          </TouchableOpacity>
-
-          <View style={styles.divider} />
-
-          <TouchableOpacity
-            style={styles.menuRow}
-            onPress={() => navigation.navigate('FinesList')}
-          >
-            <Text style={styles.menuIcon}>💳</Text>
-            <View style={styles.menuText}>
-              <Text style={styles.menuTitle}>Fine Management</Text>
-              <Text style={styles.menuDesc}>Impose fines and view hostel payment status</Text>
-            </View>
-            <Text style={styles.arrow}>›</Text>
-          </TouchableOpacity>
-
-          <View style={styles.divider} />
-
-          <TouchableOpacity
-            style={styles.menuRow}
-            onPress={() => navigation.navigate('NotificationCenter')}
-          >
-            <Text style={styles.menuIcon}>📢</Text>
-            <View style={styles.menuText}>
-              <Text style={styles.menuTitle}>Hostel Notices & Circulars</Text>
-              <Text style={styles.menuDesc}>Create and publish hostel notices</Text>
-            </View>
-            <Text style={styles.arrow}>›</Text>
-          </TouchableOpacity>
-
-          <View style={styles.divider} />
-
-          <TouchableOpacity
-            style={styles.menuRow}
-            onPress={() => navigation.navigate('MessMenu', { hostelId })}
-          >
-            <Text style={styles.menuIcon}>🍲</Text>
-            <View style={styles.menuText}>
-              <Text style={styles.menuTitle}>Mess Menu</Text>
-              <Text style={styles.menuDesc}>View or update hostel weekly mess schedule</Text>
-            </View>
-            <Text style={styles.arrow}>›</Text>
-          </TouchableOpacity>
-
-          <View style={styles.divider} />
-
-          <TouchableOpacity
-            style={styles.menuRow}
-            onPress={() => navigation.navigate('ComplaintsList')}
-          >
-            <Text style={styles.menuIcon}>🔧</Text>
-            <View style={styles.menuText}>
-              <Text style={styles.menuTitle}>Assigned Maintenance Complaints</Text>
-              <Text style={styles.menuDesc}>Update resolution progress and notes</Text>
-            </View>
-            <Text style={styles.arrow}>›</Text>
-          </TouchableOpacity>
-        </Card>
+          ))}
+        </AppCard>
       </ScrollView>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  content: {
-    paddingBottom: 56,
-    paddingTop: 8,
+  container: { flex: 1 },
+  content: { paddingBottom: 24, paddingTop: 8 },
+  iconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   badgeRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 6,
+    marginBottom: 8,
   },
   welcomeText: {
+    fontFamily: fontFamilies.bold,
     fontSize: 16,
-    fontWeight: '700',
-    color: colors.textPrimary,
+    flex: 1,
+    paddingRight: 8,
   },
   desc: {
+    fontFamily: fontFamilies.regular,
     fontSize: 13,
-    color: colors.textSecondary,
-    lineHeight: 18,
-  },
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.8,
-    marginHorizontal: 16,
-    marginTop: 16,
-    marginBottom: 8,
+    lineHeight: 19,
   },
   menuRow: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 12,
   },
-  menuIcon: {
-    fontSize: 24,
+  menuIconWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
     marginRight: 12,
   },
   menuText: {
     flex: 1,
+    paddingRight: 8,
   },
   menuTitle: {
+    fontFamily: fontFamilies.bold,
     fontSize: 14,
-    fontWeight: '700',
-    color: colors.textPrimary,
   },
   menuDesc: {
+    fontFamily: fontFamilies.regular,
     fontSize: 12,
-    color: colors.textMuted,
     marginTop: 2,
-  },
-  arrow: {
-    fontSize: 20,
-    color: colors.textMuted,
   },
   divider: {
     height: 1,
-    backgroundColor: colors.border,
+    marginLeft: 52,
   },
 });

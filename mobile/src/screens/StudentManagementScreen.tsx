@@ -1,19 +1,34 @@
 import React, { useState, useEffect } from 'react';
 import {
-  View, Text, StyleSheet, FlatList, TouchableOpacity, Modal,
-  ScrollView, Alert, RefreshControl, Image, PermissionsAndroid, Platform, ActivityIndicator
+  View,
+  Text,
+  StyleSheet,
+  FlatList,
+  TouchableOpacity,
+  Modal,
+  ScrollView,
+  Alert,
+  RefreshControl,
+  Image,
+  PermissionsAndroid,
+  Platform,
+  ActivityIndicator,
 } from 'react-native';
 import { useRoute, useNavigation, RouteProp } from '@react-navigation/native';
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RootStackParamList } from '../types';
 import { mainApi } from '../services/api';
-import { Header } from '../components/Header';
-import { Card } from '../components/Card';
-import { Badge } from '../components/Badge';
-import { Button } from '../components/Button';
-import { Input } from '../components/Input';
-import { colors } from '../theme/colors';
+import { useTheme } from '../contexts/ThemeContext';
+import { AppHeader } from '../components/Header';
+import { AppCard } from '../components/Card';
+import { StatusBadge } from '../components/Badge';
+import { AppButton } from '../components/Button';
+import { AppInput } from '../components/Input';
+import { EmptyState } from '../components/EmptyState';
+import { LoadingState } from '../components/LoadingState';
+import { AppIcon } from '../components/AppIcon';
+import { fontFamilies } from '../theme/typography';
 import {
   MCAET_COURSES,
   MCAET_DEPARTMENTS_BY_COURSE,
@@ -55,11 +70,12 @@ export const StudentManagementScreen: React.FC = () => {
   const route = useRoute<RouteProp<RootStackParamList, 'StudentManagement'>>();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
   const initialHostel = route.params?.hostelId;
 
   const [students, setStudents] = useState<any[]>([]);
   const [hostels, setHostels] = useState<any[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterHostel, setFilterHostel] = useState<string>(initialHostel || '');
   const [filterCourse, setFilterCourse] = useState<string>('');
@@ -170,7 +186,7 @@ export const StudentManagementScreen: React.FC = () => {
   };
 
   const handleCaptureSlot = async (index: number, source: 'camera' | 'gallery') => {
-    if (photoSlots[index]?.uploading) return; // Prevent duplicate upload taps
+    if (photoSlots[index]?.uploading) return;
     try {
       if (source === 'camera') {
         const ok = await requestCameraPermission();
@@ -326,142 +342,207 @@ export const StudentManagementScreen: React.FC = () => {
   };
 
   const handleDeleteStudent = (stu: any) => {
-    Alert.alert('Deactivate / Remove Student', `Remove ${stu.full_name} (${stu.student_id || stu.registration_number}) and free their bed?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Remove',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await mainApi.delete(`/students/${stu.id}`);
-            Alert.alert('Removed', 'Student deactivated and bed freed.');
-            setDetailVisible(false);
-            await fetchStudents();
-          } catch (e: any) {
-            Alert.alert('Error', e.response?.data?.detail || 'Failed to remove student');
-          }
+    Alert.alert(
+      'Deactivate / Remove Student',
+      `Remove ${stu.full_name} (${stu.student_id || stu.registration_number}) and free their bed?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Remove',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await mainApi.delete(`/students/${stu.id}`);
+              Alert.alert('Removed', 'Student deactivated and bed freed.');
+              setDetailVisible(false);
+              await fetchStudents();
+            } catch (e: any) {
+              Alert.alert('Error', e.response?.data?.detail || 'Failed to remove student');
+            }
+          },
         },
-      },
-    ]);
+      ]
+    );
   };
 
-  const renderStudent = ({ item }: { item: any }) => (
-    <Card style={styles.card}>
-      <TouchableOpacity style={styles.stuRow} onPress={() => openStudentProfile(item)}>
-        <View style={styles.avatar}>
-          {item.profile_photo_url ? (
-            <Image source={{ uri: item.profile_photo_url }} style={styles.avatarImg} />
-          ) : (
-            <Text style={styles.avatarTxt}>{item.full_name?.charAt(0) || 'S'}</Text>
-          )}
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.name}>{item.full_name}</Text>
-          <Text style={styles.meta}>
-            {item.student_id || item.registration_number} &bull; {item.course || 'B.Tech'} {item.academic_year || ''} &bull; {item.hostel_id}
-          </Text>
-          <Text style={styles.sub}>
-            {item.department ? `${item.department} • ` : ''}Room {item.room_number || 'Unassigned'} {item.bed_number ? `(${item.bed_number})` : ''} &bull; {item.face_reference_photos_count || 0}/6 Face Photos
-          </Text>
-        </View>
-        <Badge label={item.is_active ? 'Active' : 'Inactive'} variant={item.is_active ? 'success' : 'danger'} />
-      </TouchableOpacity>
-    </Card>
+  const renderStudent = ({ item }: { item: any }) => {
+    const faceCount = item.face_reference_photos_count || 0;
+    const faceReady = faceCount >= 6;
+    return (
+      <AppCard style={styles.studentCard}>
+        <TouchableOpacity style={styles.stuRow} activeOpacity={0.75} onPress={() => openStudentProfile(item)}>
+          <View style={[styles.avatar, { backgroundColor: colors.primarySoft, borderColor: colors.primaryLight }]}>
+            {item.profile_photo_url ? (
+              <Image source={{ uri: item.profile_photo_url }} style={styles.avatarImg} />
+            ) : (
+              <Text style={[styles.avatarTxt, { color: colors.primary }]}>
+                {item.full_name?.charAt(0)?.toUpperCase() || 'S'}
+              </Text>
+            )}
+          </View>
+          <View style={styles.stuInfo}>
+            <View style={styles.nameRow}>
+              <Text style={[styles.name, { color: colors.textPrimary }]} numberOfLines={1}>
+                {item.full_name}
+              </Text>
+              <StatusBadge
+                label={item.is_active ? 'Active' : 'Inactive'}
+                variant={item.is_active ? 'success' : 'danger'}
+                dot
+              />
+            </View>
+            <Text style={[styles.regText, { color: colors.primary }]} numberOfLines={1}>
+              {item.student_id || item.registration_number} • {item.course || 'B.Tech'} {item.academic_year || ''}
+            </Text>
+            <View style={styles.metaFooter}>
+              <Text style={[styles.roomText, { color: colors.textSecondary }]} numberOfLines={1}>
+                {item.hostel_id} • Room {item.room_number || 'Unassigned'}
+                {item.bed_number ? ` (${item.bed_number})` : ''}
+              </Text>
+              <StatusBadge
+                label={faceReady ? '6/6 Face' : `${faceCount}/6 Face`}
+                variant={faceReady ? 'info' : 'warning'}
+              />
+            </View>
+          </View>
+        </TouchableOpacity>
+      </AppCard>
+    );
+  };
+
+  const renderChip = (label: string, active: boolean, onPress: () => void) => (
+    <TouchableOpacity
+      key={label}
+      activeOpacity={0.75}
+      style={[
+        styles.filterPill,
+        {
+          backgroundColor: active ? colors.primary : colors.surfaceSubtle,
+          borderColor: active ? colors.primary : colors.border,
+        },
+      ]}
+      onPress={onPress}
+    >
+      <Text
+        style={[
+          styles.filterText,
+          { color: active ? colors.textInverse : colors.textSecondary },
+        ]}
+      >
+        {label}
+      </Text>
+    </TouchableOpacity>
   );
 
   return (
-    <View style={styles.container}>
-      <Header
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <AppHeader
         title="Student Directory"
-        subtitle={`${students.length} Enrolled Residents`}
+        subtitle={`${students.length} ${students.length === 1 ? 'Resident' : 'Residents'}`}
         onBack={() => navigation.goBack()}
         rightAction={{ label: '+ Register', onPress: () => setCreateVisible(true) }}
       />
 
-      {/* Search & Hostel Filter */}
-      <View style={styles.searchSection}>
+      {/* Search & Filter Bar */}
+      <View style={[styles.searchSection, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
         <View style={styles.searchRow}>
-          <Input
-            placeholder="Search by Name, Student ID, or Reg No..."
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            style={{ flex: 1, marginBottom: 0 }}
-          />
-          <TouchableOpacity style={styles.searchBtn} onPress={fetchStudents}>
-            <Text style={styles.searchBtnText}>Search</Text>
+          <View style={{ flex: 1 }}>
+            <AppInput
+              placeholder="Search name, student ID, or reg no..."
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              onSubmitEditing={fetchStudents}
+              returnKeyType="search"
+              leftIcon={<AppIcon name="search" size={17} color={colors.textSecondary} />}
+              containerStyle={{ marginVertical: 0 }}
+            />
+          </View>
+          <TouchableOpacity
+            style={[styles.searchBtn, { backgroundColor: colors.primary }]}
+            activeOpacity={0.8}
+            onPress={fetchStudents}
+          >
+            <AppIcon name="search" size={18} color="#FFFFFF" />
           </TouchableOpacity>
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, marginTop: 8 }}>
-          <TouchableOpacity
-            style={[styles.filterPill, !filterHostel && styles.filterPillActive]}
-            onPress={() => setFilterHostel('')}
-          >
-            <Text style={[styles.filterText, !filterHostel && styles.filterTextActive]}>All Hostels</Text>
-          </TouchableOpacity>
-          {hostels.map((h: any) => (
-            <TouchableOpacity
-              key={h.hostel_id}
-              style={[styles.filterPill, filterHostel === h.hostel_id && styles.filterPillActive]}
-              onPress={() => setFilterHostel(h.hostel_id)}
-            >
-              <Text style={[styles.filterText, filterHostel === h.hostel_id && styles.filterTextActive]}>{h.name}</Text>
-            </TouchableOpacity>
-          ))}
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipScroll}>
+          {renderChip('All Hostels', !filterHostel, () => setFilterHostel(''))}
+          {hostels.map((h: any) =>
+            renderChip(h.name || h.hostel_id, filterHostel === h.hostel_id, () => setFilterHostel(h.hostel_id))
+          )}
         </ScrollView>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, marginTop: 8 }}>
-          {['', ...ACADEMIC_YEAR_FILTERS].map((yr) => (
-            <TouchableOpacity
-              key={yr || 'all-years'}
-              style={[styles.filterPill, filterYear === yr && styles.filterPillActive]}
-              onPress={() => setFilterYear(yr)}
-            >
-              <Text style={[styles.filterText, filterYear === yr && styles.filterTextActive]}>{yr || 'All Years'}</Text>
-            </TouchableOpacity>
-          ))}
-          {MCAET_COURSES.map((c) => (
-            <TouchableOpacity
-              key={c}
-              style={[styles.filterPill, filterCourse === c && styles.filterPillActive]}
-              onPress={() => setFilterCourse(filterCourse === c ? '' : c)}
-            >
-              <Text style={[styles.filterText, filterCourse === c && styles.filterTextActive]}>{c}</Text>
-            </TouchableOpacity>
-          ))}
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipScroll}>
+          {['', ...ACADEMIC_YEAR_FILTERS].map((yr) =>
+            renderChip(yr || 'All Years', filterYear === yr, () => setFilterYear(yr))
+          )}
+          {MCAET_COURSES.map((c) =>
+            renderChip(c, filterCourse === c, () => setFilterCourse(filterCourse === c ? '' : c))
+          )}
         </ScrollView>
       </View>
 
-      <FlatList
-        data={students}
-        keyExtractor={(item) => item.id}
-        renderItem={renderStudent}
-        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 20) + 32 }}
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={fetchStudents} colors={[colors.primary]} />}
-        ListEmptyComponent={<Text style={styles.empty}>No students found.</Text>}
-      />
+      {loading && students.length === 0 ? (
+        <LoadingState message="Loading student directory..." cards={4} />
+      ) : (
+        <FlatList
+          data={students}
+          keyExtractor={(item) => item.id}
+          renderItem={renderStudent}
+          contentContainerStyle={{
+            paddingTop: 8,
+            paddingBottom: Math.max(insets.bottom, 20) + 28,
+          }}
+          refreshControl={
+            <RefreshControl refreshing={loading} onRefresh={fetchStudents} colors={[colors.primary]} />
+          }
+          ListEmptyComponent={
+            <EmptyState
+              title="No Students Found"
+              description="No residents match your current search or hostel filter. Try clearing filters or register a new student."
+              actionLabel="Register Student"
+              onAction={() => setCreateVisible(true)}
+            />
+          }
+        />
+      )}
 
-      {/* Register Student Modal (with Password & 6 Face Reference Photos) */}
+      {/* Register Student Modal */}
       <Modal visible={createVisible} animationType="slide" transparent>
         <View style={styles.modalOverlay}>
-          <View style={[styles.modalContent, { paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Register New Student</Text>
-              <TouchableOpacity onPress={() => setCreateVisible(false)}>
-                <Text style={styles.closeBtn}>✕</Text>
+          <View
+            style={[
+              styles.modalContent,
+              { backgroundColor: colors.surface, paddingBottom: Math.max(insets.bottom, 16) + 12 },
+            ]}
+          >
+            <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
+              <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>Register New Student</Text>
+              <TouchableOpacity onPress={() => setCreateVisible(false)} style={styles.closeWrap}>
+                <Text style={[styles.closeBtn, { color: colors.textSecondary }]}>✕</Text>
               </TouchableOpacity>
             </View>
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24 }}>
-              <Input label="Full Name *" value={fullName} onChangeText={setFullName} placeholder="e.g. Aarav Sharma" />
-              <Input label="Registration Number *" value={regNo} onChangeText={setRegNo} placeholder="e.g. 2026CS104" />
-              <Input label="Official Email *" value={email} onChangeText={setEmail} placeholder="aarav@college.edu" keyboardType="email-address" autoCapitalize="none" />
-              <Input label="Student Password * (min 8 chars)" value={password} onChangeText={setPassword} placeholder="Create login password" secureTextEntry />
-              <Input label="Confirm Password *" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Re-enter password" secureTextEntry />
-              <Input label="Phone Number" value={phone} onChangeText={setPhone} placeholder="+91 9876543210" keyboardType="phone-pad" />
-              <Text style={styles.fieldLabel}>Program / Course (MCAET)</Text>
+              <AppInput label="Full Name *" value={fullName} onChangeText={setFullName} placeholder="e.g. Aarav Sharma" />
+              <AppInput label="Registration Number *" value={regNo} onChangeText={setRegNo} placeholder="e.g. 2026CS104" />
+              <AppInput label="Official Email *" value={email} onChangeText={setEmail} placeholder="aarav@college.edu" keyboardType="email-address" autoCapitalize="none" />
+              <AppInput label="Student Password * (min 8 chars)" value={password} onChangeText={setPassword} placeholder="Create login password" secureTextEntry showPasswordToggle />
+              <AppInput label="Confirm Password *" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Re-enter password" secureTextEntry showPasswordToggle />
+              <AppInput label="Phone Number" value={phone} onChangeText={setPhone} placeholder="+91 9876543210" keyboardType="phone-pad" />
+
+              <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Program / Course (MCAET)</Text>
               <View style={styles.rowGap}>
                 {MCAET_COURSES.map((c) => (
                   <TouchableOpacity
                     key={c}
-                    style={[styles.selectChip, course === c && styles.selectChipActive]}
+                    style={[
+                      styles.selectChip,
+                      {
+                        backgroundColor: course === c ? colors.primary : colors.surfaceSubtle,
+                        borderColor: course === c ? colors.primary : colors.border,
+                      },
+                    ]}
                     onPress={() => {
                       setCourse(c);
                       const validDepts = MCAET_DEPARTMENTS_BY_COURSE[c] || [];
@@ -470,70 +551,94 @@ export const StudentManagementScreen: React.FC = () => {
                       if (!validYrs.includes(academicYear)) setAcademicYear(validYrs[0]);
                     }}
                   >
-                    <Text style={[styles.selectChipText, course === c && styles.selectChipTextActive]}>{c}</Text>
+                    <Text style={[styles.selectChipText, { color: course === c ? '#FFF' : colors.textPrimary }]}>{c}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
 
-              <Text style={styles.fieldLabel}>Academic Year</Text>
+              <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Academic Year</Text>
               <View style={styles.rowGap}>
                 {(MCAET_YEARS_BY_COURSE[course] || ['1st Year', '2nd Year', '3rd Year', '4th Year']).map((yr) => (
                   <TouchableOpacity
                     key={yr}
-                    style={[styles.selectChip, academicYear === yr && styles.selectChipActive]}
+                    style={[
+                      styles.selectChip,
+                      {
+                        backgroundColor: academicYear === yr ? colors.primary : colors.surfaceSubtle,
+                        borderColor: academicYear === yr ? colors.primary : colors.border,
+                      },
+                    ]}
                     onPress={() => setAcademicYear(yr)}
                   >
-                    <Text style={[styles.selectChipText, academicYear === yr && styles.selectChipTextActive]}>{yr}</Text>
+                    <Text style={[styles.selectChipText, { color: academicYear === yr ? '#FFF' : colors.textPrimary }]}>{yr}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
 
-              <Text style={styles.fieldLabel}>Department / Branch</Text>
+              <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Department / Branch</Text>
               <View style={styles.rowGap}>
                 {(MCAET_DEPARTMENTS_BY_COURSE[course] || []).map((dept) => (
                   <TouchableOpacity
                     key={dept}
-                    style={[styles.selectChip, department === dept && styles.selectChipActive]}
+                    style={[
+                      styles.selectChip,
+                      {
+                        backgroundColor: department === dept ? colors.primary : colors.surfaceSubtle,
+                        borderColor: department === dept ? colors.primary : colors.border,
+                      },
+                    ]}
                     onPress={() => setDepartment(dept)}
                   >
-                    <Text style={[styles.selectChipText, department === dept && styles.selectChipTextActive]}>{dept}</Text>
+                    <Text style={[styles.selectChipText, { color: department === dept ? '#FFF' : colors.textPrimary }]}>{dept}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
 
-              <Text style={styles.fieldLabel}>Select Hostel</Text>
+              <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Select Hostel</Text>
               <View style={styles.rowGap}>
                 {(hostels.length > 0 ? hostels : [{ hostel_id: 'hostel-bh1' }, { hostel_id: 'hostel-gh1' }, { hostel_id: 'hostel-pg1' }]).map((h: any) => (
                   <TouchableOpacity
                     key={h.hostel_id}
-                    style={[styles.selectChip, hostelId === h.hostel_id && styles.selectChipActive]}
+                    style={[
+                      styles.selectChip,
+                      {
+                        backgroundColor: hostelId === h.hostel_id ? colors.primary : colors.surfaceSubtle,
+                        borderColor: hostelId === h.hostel_id ? colors.primary : colors.border,
+                      },
+                    ]}
                     onPress={() => setHostelId(h.hostel_id)}
                   >
-                    <Text style={[styles.selectChipText, hostelId === h.hostel_id && styles.selectChipTextActive]}>{h.hostel_id}</Text>
+                    <Text style={[styles.selectChipText, { color: hostelId === h.hostel_id ? '#FFF' : colors.textPrimary }]}>{h.hostel_id}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
 
-              <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-                <View style={{ flex: 1 }}><Input label="Room Number" value={roomNumber} onChangeText={setRoomNumber} placeholder="101" /></View>
-                <View style={{ flex: 1 }}><Input label="Bed Number" value={bedNumber} onChangeText={setBedNumber} placeholder="B1" /></View>
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 6 }}>
+                <View style={{ flex: 1 }}>
+                  <AppInput label="Room Number" value={roomNumber} onChangeText={setRoomNumber} placeholder="101" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <AppInput label="Bed Number" value={bedNumber} onChangeText={setBedNumber} placeholder="B1" />
+                </View>
               </View>
 
-              <Input label="Guardian Name" value={guardianName} onChangeText={setGuardianName} placeholder="Parent/Guardian Name" />
-              <Input label="Guardian Contact" value={guardianContact} onChangeText={setGuardianContact} keyboardType="phone-pad" />
-              <Input label="Emergency Contact" value={emergencyContact} onChangeText={setEmergencyContact} keyboardType="phone-pad" />
+              <AppInput label="Guardian Name" value={guardianName} onChangeText={setGuardianName} placeholder="Parent/Guardian Name" />
+              <AppInput label="Guardian Contact" value={guardianContact} onChangeText={setGuardianContact} keyboardType="phone-pad" />
+              <AppInput label="Emergency Contact" value={emergencyContact} onChangeText={setEmergencyContact} keyboardType="phone-pad" />
 
               {/* 6-Photo Biometric Reference Capture */}
-              <View style={styles.bioSection}>
-                <Text style={styles.bioTitle}>
-                  6 Student Face Reference Photos * ({photoSlots.filter((s) => Boolean(s.secureUrl)).length}/6 Uploaded)
+              <View style={[styles.bioSection, { backgroundColor: colors.surfaceSubtle, borderColor: colors.border }]}>
+                <Text style={[styles.bioTitle, { color: colors.textPrimary }]}>
+                  6 Face Reference Photos * ({photoSlots.filter((s) => Boolean(s.secureUrl)).length}/6)
                 </Text>
-                <Text style={styles.bioSub}>Capture all 6 real angles via Camera or Gallery. Photo 1 becomes the student's profile avatar.</Text>
+                <Text style={[styles.bioSub, { color: colors.textSecondary }]}>
+                  Capture all 6 angles via Camera or Gallery. Photo 1 becomes the student's profile avatar.
+                </Text>
                 <View style={styles.photoGrid}>
                   {photoSlots.map((slot, idx) => (
                     <View key={slot.type} style={styles.photoSlot}>
                       {slot.uploading ? (
-                        <View style={[styles.slotImg, { justifyContent: 'center', alignItems: 'center', backgroundColor: colors.surfaceSubtle }]}>
+                        <View style={[styles.slotImg, { justifyContent: 'center', alignItems: 'center', backgroundColor: colors.surface }]}>
                           <ActivityIndicator size="small" color={colors.primary} />
                           <Text style={{ fontSize: 9, color: colors.primary, marginTop: 2 }}>Uploading</Text>
                         </View>
@@ -544,37 +649,57 @@ export const StudentManagementScreen: React.FC = () => {
                           onPress={() => slot.base64 && uploadSlotBase64(idx, slot.base64)}
                           style={[styles.slotImg, { justifyContent: 'center', alignItems: 'center', backgroundColor: colors.errorSoft, borderWidth: 1, borderColor: colors.error }]}
                         >
-                          <Text style={{ fontSize: 16 }}>⚠️</Text>
-                          <Text style={{ fontSize: 9, color: colors.error, fontWeight: '700' }}>Tap Retry</Text>
+                          <AppIcon name="alert" size={16} color={colors.error} />
+                          <Text style={{ fontSize: 9, color: colors.error, fontFamily: fontFamilies.bold }}>Retry</Text>
                         </TouchableOpacity>
                       ) : (
-                        <View style={[styles.slotImg, { justifyContent: 'center', alignItems: 'center', backgroundColor: colors.surfaceSubtle, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.border }]}>
-                          <Text style={{ fontSize: 18 }}>👤</Text>
-                          <Text style={{ fontSize: 9, color: colors.textMuted }}>Empty</Text>
+                        <View style={[styles.slotImg, { justifyContent: 'center', alignItems: 'center', backgroundColor: colors.surface, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.border }]}>
+                          <AppIcon name="user" size={18} color={colors.textMuted} />
+                          <Text style={{ fontSize: 9, color: colors.textMuted, marginTop: 2 }}>Empty</Text>
                         </View>
                       )}
                       <View style={styles.slotActions}>
-                        <TouchableOpacity onPress={() => handleCaptureSlot(idx, 'camera')} disabled={slot.uploading} style={styles.slotBtn}>
-                          <Text style={styles.slotBtnTxt}>📷</Text>
+                        <TouchableOpacity
+                          onPress={() => handleCaptureSlot(idx, 'camera')}
+                          disabled={slot.uploading}
+                          style={[styles.slotBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
+                        >
+                          <AppIcon name="camera" size={13} color={colors.primary} />
                         </TouchableOpacity>
-                        <TouchableOpacity onPress={() => handleCaptureSlot(idx, 'gallery')} disabled={slot.uploading} style={styles.slotBtn}>
-                          <Text style={styles.slotBtnTxt}>🖼️</Text>
+                        <TouchableOpacity
+                          onPress={() => handleCaptureSlot(idx, 'gallery')}
+                          disabled={slot.uploading}
+                          style={[styles.slotBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
+                        >
+                          <AppIcon name="file-text" size={13} color={colors.accent} />
                         </TouchableOpacity>
                       </View>
-                      <Text style={styles.slotLabel}>{slot.label}</Text>
+                      <Text style={[styles.slotLabel, { color: colors.textSecondary }]} numberOfLines={1}>
+                        {slot.label}
+                      </Text>
                     </View>
                   ))}
                 </View>
 
                 <TouchableOpacity style={styles.consentRow} onPress={() => setBiometricConsent(!biometricConsent)}>
-                  <View style={[styles.checkbox, biometricConsent && styles.checkboxActive]}>
+                  <View
+                    style={[
+                      styles.checkbox,
+                      {
+                        borderColor: biometricConsent ? colors.primary : colors.borderDark,
+                        backgroundColor: biometricConsent ? colors.primary : 'transparent',
+                      },
+                    ]}
+                  >
                     {biometricConsent && <Text style={{ color: '#FFF', fontSize: 11, fontWeight: '900' }}>✓</Text>}
                   </View>
-                  <Text style={styles.consentTxt}>Student biometric consent obtained for attendance identity verification.</Text>
+                  <Text style={[styles.consentTxt, { color: colors.textSecondary }]}>
+                    Student biometric consent obtained for attendance identity verification.
+                  </Text>
                 </TouchableOpacity>
               </View>
 
-              <Button title="Create Student ID & Allocate" onPress={handleCreateStudent} loading={saving} style={{ marginTop: 14, marginBottom: 20 }} />
+              <AppButton title="Create Student ID & Allocate" onPress={handleCreateStudent} loading={saving} style={{ marginTop: 14, marginBottom: 20 }} />
             </ScrollView>
           </View>
         </View>
@@ -583,57 +708,68 @@ export const StudentManagementScreen: React.FC = () => {
       {/* Student Detail Profile Modal */}
       <Modal visible={detailVisible} animationType="slide" transparent>
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>{selectedDetail?.student?.full_name}</Text>
-              <TouchableOpacity onPress={() => setDetailVisible(false)}>
-                <Text style={styles.closeBtn}>✕</Text>
+          <View style={[styles.modalContent, { backgroundColor: colors.surface }]}>
+            <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
+              <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
+                {selectedDetail?.student?.full_name}
+              </Text>
+              <TouchableOpacity onPress={() => setDetailVisible(false)} style={styles.closeWrap}>
+                <Text style={[styles.closeBtn, { color: colors.textSecondary }]}>✕</Text>
               </TouchableOpacity>
             </View>
             <ScrollView>
               {selectedDetail?.student && (
                 <>
-                  <Text style={styles.detailMeta}>
-                    ID: {selectedDetail.student.student_id || 'N/A'} &bull; Reg: {selectedDetail.student.registration_number}
+                  <Text style={[styles.detailMeta, { color: colors.textSecondary }]}>
+                    ID: {selectedDetail.student.student_id || 'N/A'} • Reg: {selectedDetail.student.registration_number}
                   </Text>
-                  <Text style={styles.detailMeta}>
-                    Hostel: {selectedDetail.student.hostel_id} &bull; Room: {selectedDetail.student.room_number || 'Unassigned'} ({selectedDetail.student.bed_number || '-'})
+                  <Text style={[styles.detailMeta, { color: colors.textSecondary }]}>
+                    Hostel: {selectedDetail.student.hostel_id} • Room: {selectedDetail.student.room_number || 'Unassigned'} ({selectedDetail.student.bed_number || '-'})
                   </Text>
-                  <Text style={styles.detailMeta}>
+                  <Text style={[styles.detailMeta, { color: colors.textSecondary }]}>
                     Course: {selectedDetail.student.course || 'N/A'} ({selectedDetail.student.department || 'N/A'})
                   </Text>
-                  <Text style={styles.detailMeta}>
-                    Phone: {selectedDetail.student.phone_number || 'N/A'} &bull; Guardian: {selectedDetail.student.guardian_contact || 'N/A'}
+                  <Text style={[styles.detailMeta, { color: colors.textSecondary }]}>
+                    Phone: {selectedDetail.student.phone_number || 'N/A'} • Guardian: {selectedDetail.student.guardian_contact || 'N/A'}
                   </Text>
 
                   <View style={styles.detailActions}>
-                    <Button
-                      title="Transfer Room / Hostel"
+                    <AppButton
+                      title="Transfer Room"
                       variant="outline"
+                      size="sm"
                       onPress={() => openTransferModal(selectedDetail.student.hostel_id || 'hostel-bh1')}
                       style={{ flex: 1 }}
                     />
-                    <Button
+                    <AppButton
                       title="Deactivate"
                       variant="danger"
+                      size="sm"
                       onPress={() => handleDeleteStudent(selectedDetail.student)}
                       style={{ flex: 1 }}
                     />
                   </View>
 
-                  <Text style={styles.sectionHdr}>Recent Attendance ({selectedDetail.attendance_history?.length || 0})</Text>
+                  <Text style={[styles.sectionHdr, { color: colors.textPrimary }]}>
+                    Recent Attendance ({selectedDetail.attendance_history?.length || 0})
+                  </Text>
                   {(selectedDetail.attendance_history || []).slice(0, 5).map((a: any) => (
-                    <View key={a.id} style={styles.miniRow}>
-                      <Text style={styles.miniTxt}>{a.attendance_date}</Text>
-                      <Badge label={a.status} variant={a.status === 'present' ? 'success' : a.status === 'late' ? 'warning' : 'danger'} />
+                    <View key={a.id} style={[styles.miniRow, { borderBottomColor: colors.border }]}>
+                      <Text style={[styles.miniTxt, { color: colors.textPrimary }]}>{a.attendance_date}</Text>
+                      <StatusBadge
+                        label={a.status}
+                        variant={a.status === 'present' ? 'success' : a.status === 'late' ? 'warning' : 'danger'}
+                      />
                     </View>
                   ))}
 
-                  <Text style={styles.sectionHdr}>Fines & Dues ({selectedDetail.fines?.length || 0})</Text>
+                  <Text style={[styles.sectionHdr, { color: colors.textPrimary }]}>
+                    Fines & Dues ({selectedDetail.fines?.length || 0})
+                  </Text>
                   {(selectedDetail.fines || []).slice(0, 5).map((f: any) => (
-                    <View key={f.id} style={styles.miniRow}>
-                      <Text style={styles.miniTxt}>{f.category}: ₹{f.amount}</Text>
-                      <Badge label={f.status} variant={f.status === 'Paid' ? 'success' : 'warning'} />
+                    <View key={f.id} style={[styles.miniRow, { borderBottomColor: colors.border }]}>
+                      <Text style={[styles.miniTxt, { color: colors.textPrimary }]}>{f.category}: ₹{f.amount}</Text>
+                      <StatusBadge label={f.status} variant={f.status === 'Paid' ? 'success' : 'warning'} />
                     </View>
                   ))}
                 </>
@@ -646,36 +782,50 @@ export const StudentManagementScreen: React.FC = () => {
       {/* Transfer Modal */}
       <Modal visible={transferVisible} animationType="fade" transparent>
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Transfer Student</Text>
-            <Text style={styles.fieldLabel}>Target Hostel</Text>
+          <View style={[styles.modalContent, { backgroundColor: colors.surface }]}>
+            <Text style={[styles.modalTitle, { color: colors.textPrimary, marginBottom: 10 }]}>Transfer Student</Text>
+            <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Target Hostel</Text>
             <View style={styles.rowGap}>
               {hostels.map((h: any) => (
                 <TouchableOpacity
                   key={h.hostel_id}
-                  style={[styles.selectChip, targetHostel === h.hostel_id && styles.selectChipActive]}
+                  style={[
+                    styles.selectChip,
+                    {
+                      backgroundColor: targetHostel === h.hostel_id ? colors.primary : colors.surfaceSubtle,
+                      borderColor: targetHostel === h.hostel_id ? colors.primary : colors.border,
+                    },
+                  ]}
                   onPress={() => openTransferModal(h.hostel_id)}
                 >
-                  <Text style={[styles.selectChipText, targetHostel === h.hostel_id && styles.selectChipTextActive]}>{h.hostel_id}</Text>
+                  <Text style={[styles.selectChipText, { color: targetHostel === h.hostel_id ? '#FFF' : colors.textPrimary }]}>{h.hostel_id}</Text>
                 </TouchableOpacity>
               ))}
             </View>
-            <Text style={styles.fieldLabel}>Available Rooms</Text>
+            <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Available Rooms</Text>
             <ScrollView style={{ maxHeight: 150 }}>
               {availableRooms.map((r: any) => (
                 <TouchableOpacity
                   key={r.id}
-                  style={[styles.roomPick, targetRoomId === r.id && styles.roomPickActive]}
+                  style={[
+                    styles.roomPick,
+                    {
+                      backgroundColor: targetRoomId === r.id ? colors.primarySoft : colors.surfaceSubtle,
+                      borderColor: targetRoomId === r.id ? colors.primary : colors.border,
+                    },
+                  ]}
                   onPress={() => setTargetRoomId(r.id)}
                 >
-                  <Text style={{ fontWeight: '700', color: colors.textPrimary }}>Room {r.room_number} (Floor {r.floor}) - {r.available_beds} beds free</Text>
+                  <Text style={{ fontFamily: fontFamilies.bold, color: colors.textPrimary }}>
+                    Room {r.room_number} (Floor {r.floor}) - {r.available_beds} beds free
+                  </Text>
                 </TouchableOpacity>
               ))}
             </ScrollView>
-            <Input label="Target Bed Number" value={targetBed} onChangeText={setTargetBed} placeholder="B1" />
+            <AppInput label="Target Bed Number" value={targetBed} onChangeText={setTargetBed} placeholder="B1" />
             <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
-              <Button title="Cancel" variant="outline" onPress={() => setTransferVisible(false)} style={{ flex: 1 }} />
-              <Button title="Confirm Transfer" onPress={handleConfirmTransfer} style={{ flex: 1 }} />
+              <AppButton title="Cancel" variant="outline" size="sm" onPress={() => setTransferVisible(false)} style={{ flex: 1 }} />
+              <AppButton title="Confirm Transfer" size="sm" onPress={handleConfirmTransfer} style={{ flex: 1 }} />
             </View>
           </View>
         </View>
@@ -685,54 +835,245 @@ export const StudentManagementScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  searchSection: { backgroundColor: colors.surface, padding: 12, borderBottomWidth: 1, borderBottomColor: colors.border },
-  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  searchBtn: { backgroundColor: colors.navy, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 10 },
-  searchBtnText: { color: '#FFF', fontWeight: '700', fontSize: 13 },
-  filterPill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 18, backgroundColor: colors.surfaceSubtle },
-  filterPillActive: { backgroundColor: colors.primary },
-  filterText: { fontSize: 12, fontWeight: '600', color: colors.textSecondary },
-  filterTextActive: { color: '#FFF' },
-  card: { marginHorizontal: 16, marginTop: 10 },
-  stuRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  avatar: { width: 46, height: 46, borderRadius: 23, backgroundColor: colors.navy, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  avatarImg: { width: '100%', height: '100%' },
-  avatarTxt: { color: '#FFF', fontSize: 18, fontWeight: '800' },
-  name: { fontSize: 15, fontWeight: '700', color: colors.textPrimary },
-  meta: { fontSize: 12, fontWeight: '600', color: colors.primary, marginTop: 2 },
-  sub: { fontSize: 11, color: colors.textSecondary, marginTop: 2 },
-  empty: { textAlign: 'center', marginTop: 40, color: colors.textMuted },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(11, 19, 43, 0.6)', justifyContent: 'flex-end' },
-  modalContent: { backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: '90%' },
-  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
-  modalTitle: { fontSize: 18, fontWeight: '800', color: colors.textPrimary },
-  closeBtn: { fontSize: 20, color: colors.textMuted },
-  fieldLabel: { fontSize: 13, fontWeight: '700', color: colors.textPrimary, marginTop: 10, marginBottom: 6 },
-  rowGap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  selectChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, borderWidth: 1, borderColor: colors.borderDark, backgroundColor: colors.surfaceSubtle },
-  selectChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  selectChipText: { fontSize: 12, fontWeight: '600', color: colors.textPrimary },
-  selectChipTextActive: { color: '#FFF' },
-  bioSection: { marginTop: 14, backgroundColor: colors.surfaceSubtle, padding: 12, borderRadius: 12 },
-  bioTitle: { fontSize: 14, fontWeight: '700', color: colors.navy },
-  bioSub: { fontSize: 11, color: colors.textSecondary, marginTop: 2, marginBottom: 10 },
-  photoGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  photoSlot: { width: '31%', backgroundColor: '#FFF', borderRadius: 8, padding: 4, alignItems: 'center', borderWidth: 1, borderColor: colors.border },
-  slotImg: { width: '100%', aspectRatio: 1, borderRadius: 6 },
-  slotActions: { flexDirection: 'row', gap: 8, marginTop: 4 },
-  slotBtn: { paddingHorizontal: 6, paddingVertical: 2, backgroundColor: colors.surfaceSubtle, borderRadius: 4 },
-  slotBtnTxt: { fontSize: 12 },
-  slotLabel: { fontSize: 10, fontWeight: '700', color: colors.textSecondary, marginTop: 2 },
-  consentRow: { flexDirection: 'row', alignItems: 'center', marginTop: 12, gap: 8 },
-  checkbox: { width: 18, height: 18, borderRadius: 4, borderWidth: 2, borderColor: colors.borderDark, alignItems: 'center', justifyContent: 'center' },
-  checkboxActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  consentTxt: { flex: 1, fontSize: 11, color: colors.textSecondary },
-  detailMeta: { fontSize: 13, color: colors.textSecondary, marginBottom: 4 },
-  detailActions: { flexDirection: 'row', gap: 10, marginVertical: 12 },
-  sectionHdr: { fontSize: 14, fontWeight: '700', color: colors.navy, marginTop: 12, marginBottom: 6 },
-  miniRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: colors.border },
-  miniTxt: { fontSize: 12, color: colors.textPrimary, fontWeight: '600' },
-  roomPick: { padding: 10, borderRadius: 8, borderWidth: 1, borderColor: colors.border, marginBottom: 6 },
-  roomPickActive: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
+  container: { flex: 1 },
+  searchSection: {
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+  },
+  searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  searchBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chipScroll: {
+    gap: 8,
+    marginTop: 10,
+  },
+  filterPill: {
+    paddingHorizontal: 13,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  filterText: {
+    fontFamily: fontFamilies.semibold,
+    fontSize: 12,
+  },
+  studentCard: {
+    marginVertical: 5,
+    padding: 14,
+  },
+  stuRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  avatar: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+    overflow: 'hidden',
+  },
+  avatarImg: {
+    width: '100%',
+    height: '100%',
+    resizeMode: 'cover',
+  },
+  avatarTxt: {
+    fontFamily: fontFamilies.bold,
+    fontSize: 18,
+  },
+  stuInfo: {
+    flex: 1,
+  },
+  nameRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+  },
+  name: {
+    fontFamily: fontFamilies.bold,
+    fontSize: 15,
+    flex: 1,
+  },
+  regText: {
+    fontFamily: fontFamilies.semibold,
+    fontSize: 12,
+    marginTop: 2,
+  },
+  metaFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 6,
+    gap: 8,
+  },
+  roomText: {
+    fontFamily: fontFamilies.regular,
+    fontSize: 12,
+    flex: 1,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(2, 6, 23, 0.65)',
+    justifyContent: 'flex-end',
+  },
+  modalContent: {
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 18,
+    maxHeight: '92%',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingBottom: 12,
+    marginBottom: 10,
+    borderBottomWidth: 1,
+  },
+  modalTitle: {
+    fontFamily: fontFamilies.bold,
+    fontSize: 18,
+  },
+  closeWrap: {
+    padding: 6,
+  },
+  closeBtn: {
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  fieldLabel: {
+    fontFamily: fontFamilies.semibold,
+    fontSize: 12,
+    marginTop: 10,
+    marginBottom: 6,
+  },
+  rowGap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  selectChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  selectChipText: {
+    fontFamily: fontFamilies.semibold,
+    fontSize: 12,
+  },
+  bioSection: {
+    marginTop: 14,
+    padding: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+  },
+  bioTitle: {
+    fontFamily: fontFamilies.bold,
+    fontSize: 13,
+  },
+  bioSub: {
+    fontFamily: fontFamilies.regular,
+    fontSize: 11,
+    marginTop: 2,
+    marginBottom: 10,
+  },
+  photoGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+  },
+  photoSlot: {
+    width: '31%',
+    marginBottom: 12,
+    alignItems: 'center',
+  },
+  slotImg: {
+    width: '100%',
+    aspectRatio: 1,
+    borderRadius: 12,
+  },
+  slotActions: {
+    flexDirection: 'row',
+    gap: 6,
+    marginTop: 6,
+  },
+  slotBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  slotLabel: {
+    fontFamily: fontFamilies.regular,
+    fontSize: 10,
+    marginTop: 4,
+    textAlign: 'center',
+  },
+  consentRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 6,
+  },
+  checkbox: {
+    width: 20,
+    height: 20,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 8,
+  },
+  consentTxt: {
+    flex: 1,
+    fontFamily: fontFamilies.regular,
+    fontSize: 12,
+  },
+  detailMeta: {
+    fontFamily: fontFamilies.regular,
+    fontSize: 13,
+    marginBottom: 6,
+  },
+  detailActions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginVertical: 12,
+  },
+  sectionHdr: {
+    fontFamily: fontFamilies.bold,
+    fontSize: 14,
+    marginTop: 12,
+    marginBottom: 6,
+  },
+  miniRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+  },
+  miniTxt: {
+    fontFamily: fontFamilies.regular,
+    fontSize: 13,
+  },
+  roomPick: {
+    padding: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    marginBottom: 6,
+  },
 });

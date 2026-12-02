@@ -1,8 +1,18 @@
-import React from 'react';
-import { TouchableOpacity, Text, StyleSheet, ActivityIndicator, ViewStyle, TextStyle } from 'react-native';
-import { colors } from '../theme/colors';
+import React, { useRef } from 'react';
+import {
+  TouchableOpacity,
+  Text,
+  StyleSheet,
+  ActivityIndicator,
+  ViewStyle,
+  TextStyle,
+  Animated,
+  View,
+} from 'react-native';
+import { useTheme } from '../contexts/ThemeContext';
+import { fontFamilies } from '../theme/typography';
 
-interface ButtonProps {
+export interface ButtonProps {
   title: string;
   onPress: () => void;
   variant?: 'primary' | 'secondary' | 'outline' | 'danger' | 'ghost';
@@ -10,10 +20,11 @@ interface ButtonProps {
   disabled?: boolean;
   style?: ViewStyle;
   textStyle?: TextStyle;
-  icon?: string;
+  leftIcon?: React.ReactNode;
+  size?: 'md' | 'sm';
 }
 
-export const Button: React.FC<ButtonProps> = ({
+export const AppButton: React.FC<ButtonProps> = ({
   title,
   onPress,
   variant = 'primary',
@@ -21,95 +32,150 @@ export const Button: React.FC<ButtonProps> = ({
   disabled = false,
   style,
   textStyle,
+  leftIcon,
+  size = 'md',
 }) => {
+  const { colors } = useTheme();
+  const scale = useRef(new Animated.Value(1)).current;
+
+  const handlePressIn = () => {
+    Animated.spring(scale, {
+      toValue: 0.97,
+      useNativeDriver: true,
+      speed: 40,
+      bounciness: 4,
+    }).start();
+  };
+
+  const handlePressOut = () => {
+    Animated.spring(scale, {
+      toValue: 1,
+      useNativeDriver: true,
+      speed: 40,
+      bounciness: 4,
+    }).start();
+  };
+
   const isOutline = variant === 'outline';
   const isDanger = variant === 'danger';
   const isGhost = variant === 'ghost';
   const isSecondary = variant === 'secondary';
+  const hasShadow = !disabled && !isOutline && !isGhost;
+
+  const bgColor = disabled
+    ? colors.borderDark
+    : isOutline
+    ? colors.surface
+    : isGhost
+    ? 'transparent'
+    : isDanger
+    ? colors.error
+    : isSecondary
+    ? colors.primaryLight
+    : colors.primary;
+
+  const textColor = disabled
+    ? colors.textMuted
+    : isOutline || isGhost
+    ? colors.primary
+    : colors.textInverse;
+
+  const flatStyle = (StyleSheet.flatten(style) || {}) as ViewStyle;
+  const wrapperLayoutStyle: ViewStyle = {
+    ...(flatStyle.flex !== undefined ? { flex: flatStyle.flex } : {}),
+    ...(flatStyle.flexGrow !== undefined ? { flexGrow: flatStyle.flexGrow } : {}),
+    ...(flatStyle.flexShrink !== undefined ? { flexShrink: flatStyle.flexShrink } : {}),
+    ...(flatStyle.width !== undefined ? { width: flatStyle.width } : {}),
+    ...(flatStyle.alignSelf !== undefined ? { alignSelf: flatStyle.alignSelf } : {}),
+  };
 
   return (
-    <TouchableOpacity
-      onPress={onPress}
-      disabled={disabled || loading}
-      activeOpacity={0.8}
-      style={[
-        styles.button,
-        isSecondary && styles.buttonSecondary,
-        isOutline && styles.buttonOutline,
-        isDanger && styles.buttonDanger,
-        isGhost && styles.buttonGhost,
-        disabled && styles.buttonDisabled,
-        style,
-      ]}
-    >
-      {loading ? (
-        <ActivityIndicator color={isOutline || isGhost ? colors.primary : colors.textInverse} size="small" />
-      ) : (
-        <Text
-          style={[
-            styles.text,
-            isSecondary && styles.textSecondary,
-            isOutline && styles.textOutline,
-            isDanger && styles.textDanger,
-            isGhost && styles.textGhost,
-            disabled && styles.textDisabled,
-            textStyle,
-          ]}
-        >
-          {title}
-        </Text>
-      )}
-    </TouchableOpacity>
+    <Animated.View style={[wrapperLayoutStyle, { transform: [{ scale }] }]}>
+      <TouchableOpacity
+        onPress={onPress}
+        onPressIn={handlePressIn}
+        onPressOut={handlePressOut}
+        disabled={disabled || loading}
+        activeOpacity={0.85}
+        style={[
+          styles.button,
+          size === 'sm' && styles.buttonSm,
+          { backgroundColor: bgColor },
+          hasShadow ? styles.buttonShadow : styles.noShadow,
+          isOutline && {
+            borderWidth: 1.5,
+            borderColor: disabled ? colors.borderDark : colors.primary,
+          },
+          style,
+        ]}
+      >
+        {loading ? (
+          <ActivityIndicator color={textColor} size="small" />
+        ) : (
+          <View style={styles.innerRow}>
+            {leftIcon ? <View style={styles.iconWrap}>{leftIcon}</View> : null}
+            <Text
+              style={[
+                styles.text,
+                size === 'sm' && styles.textSm,
+                { color: textColor },
+                textStyle,
+              ]}
+              numberOfLines={1}
+            >
+              {title}
+            </Text>
+          </View>
+        )}
+      </TouchableOpacity>
+    </Animated.View>
   );
 };
 
+export const Button = AppButton;
+
 const styles = StyleSheet.create({
   button: {
-    backgroundColor: colors.primary,
-    borderRadius: 12,
+    borderRadius: 14,
     paddingVertical: 14,
     paddingHorizontal: 20,
     alignItems: 'center',
     justifyContent: 'center',
     marginVertical: 6,
   },
-  buttonSecondary: {
-    backgroundColor: colors.navy,
+  buttonShadow: {
+    shadowColor: '#3730A3',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.14,
+    shadowRadius: 6,
+    elevation: 2,
   },
-  buttonOutline: {
-    backgroundColor: 'transparent',
-    borderWidth: 1.5,
-    borderColor: colors.primary,
+  noShadow: {
+    shadowOpacity: 0,
+    shadowRadius: 0,
+    shadowOffset: { width: 0, height: 0 },
+    elevation: 0,
   },
-  buttonDanger: {
-    backgroundColor: colors.error,
+  buttonSm: {
+    paddingVertical: 9,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    marginVertical: 2,
   },
-  buttonGhost: {
-    backgroundColor: 'transparent',
+  innerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  buttonDisabled: {
-    backgroundColor: colors.borderDark,
-    borderColor: colors.borderDark,
+  iconWrap: {
+    marginRight: 8,
   },
   text: {
-    color: colors.textInverse,
+    fontFamily: fontFamilies.semibold,
     fontSize: 15,
-    fontWeight: '700',
     letterSpacing: 0.2,
   },
-  textSecondary: {
-    color: colors.textInverse,
-  },
-  textOutline: {
-    color: colors.primary,
-  },
-  textDanger: {
-    color: colors.textInverse,
-  },
-  textGhost: {
-    color: colors.primary,
-  },
-  textDisabled: {
-    color: colors.textMuted,
+  textSm: {
+    fontSize: 13,
   },
 });

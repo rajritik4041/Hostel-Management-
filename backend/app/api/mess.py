@@ -19,8 +19,48 @@ class FeedbackCreate(BaseModel):
 async def get_mess_menu(hostel_id: str, current_user: dict = Depends(get_current_user)):
     db = get_database()
     menu_doc = await db.mess_menus.find_one({"hostel_id": hostel_id})
+    weekly_doc = await db.mess_weekly_schedules.find_one({"hostel_id": hostel_id})
+
+    # Prefer the Mess Inspector's weekly schedule if no mess_menus doc exists
+    # or if the weekly schedule was updated more recently.
+    if weekly_doc and (
+        not menu_doc
+        or (
+            weekly_doc.get("updated_at")
+            and menu_doc.get("updated_at")
+            and weekly_doc["updated_at"] >= menu_doc["updated_at"]
+        )
+    ):
+        converted_days = []
+        for d in weekly_doc.get("days", []):
+            meals_by_type = {
+                m.get("meal_type"): m
+                for m in d.get("meals", [])
+                if m.get("is_available", True) and m.get("is_active", True)
+            }
+            bf = meals_by_type.get("breakfast")
+            ln = meals_by_type.get("lunch")
+            sn = meals_by_type.get("evening_snacks") or meals_by_type.get("snacks")
+            dn = meals_by_type.get("dinner")
+            converted_days.append({
+                "day": d.get("day"),
+                "breakfast": {"items": bf.get("items", []) if bf else [], "timings": bf.get("timings", "07:30 - 09:30") if bf else "07:30 - 09:30"},
+                "lunch": {"items": ln.get("items", []) if ln else [], "timings": ln.get("timings", "12:30 - 14:30") if ln else "12:30 - 14:30"},
+                "evening_snacks": {"items": sn.get("items", []), "timings": sn.get("timings", "16:30 - 17:30")} if sn and sn.get("items") else None,
+                "dinner": {"items": dn.get("items", []) if dn else [], "timings": dn.get("timings", "19:30 - 21:30") if dn else "19:30 - 21:30"},
+                "special_item": d.get("special_note"),
+            })
+        return MessMenuResponse(
+            id=str(weekly_doc["_id"]),
+            hostel_id=hostel_id,
+            week_start_date=(weekly_doc.get("updated_at") or datetime.utcnow()).strftime("%Y-%m-%d"),
+            menu=converted_days,
+            updated_at=weekly_doc.get("updated_at") or datetime.utcnow(),
+            updated_by=weekly_doc.get("updated_by") or "Mess Inspector",
+        )
+
     if not menu_doc:
-        # Return standard weekly template
+        # Return standard 3-meal weekly template matching Mess Inspector defaults
         return MessMenuResponse(
             id="default",
             hostel_id=hostel_id,
@@ -28,11 +68,11 @@ async def get_mess_menu(hostel_id: str, current_user: dict = Depends(get_current
             menu=[
                 {
                     "day": d,
-                    "breakfast": {"items": ["Idli & Sambar", "Tea / Coffee", "Boiled Egg / Banana"], "timings": "07:30 - 09:30"},
-                    "lunch": {"items": ["Steamed Rice", "Dal Tadka", "Seasonal Vegetable", "Curd", "Roti"], "timings": "12:30 - 14:30"},
-                    "evening_snacks": {"items": ["Samosa", "Tea / Coffee"], "timings": "16:30 - 17:30"},
-                    "dinner": {"items": ["Paneer Butter Masala", "Jeera Rice", "Chapati", "Gulab Jamun"], "timings": "19:30 - 21:30"},
-                    "special_item": "Sunday Special Biryani" if d == "Sunday" else None
+                    "breakfast": {"items": ["Poha", "Tea", "Bread"], "timings": "07:30 - 09:30"},
+                    "lunch": {"items": ["Rice", "Dal", "Roti", "Sabzi"], "timings": "12:30 - 14:30"},
+                    "evening_snacks": None,
+                    "dinner": {"items": ["Roti", "Rice", "Paneer", "Dal"], "timings": "19:30 - 21:30"},
+                    "special_item": "Sunday Special" if d == "Sunday" else None
                 }
                 for d in ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
             ],

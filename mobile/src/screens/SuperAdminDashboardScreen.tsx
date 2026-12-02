@@ -1,18 +1,32 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Alert, Linking } from 'react-native';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  RefreshControl,
+  Alert,
+  Linking,
+} from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types';
 import { mainApi } from '../services/api';
 import { config } from '../config/constants';
-import { Header } from '../components/Header';
-import { Card } from '../components/Card';
+import { useTheme } from '../contexts/ThemeContext';
+import { AppHeader } from '../components/Header';
+import { AppCard } from '../components/Card';
 import { StatWidget } from '../components/StatWidget';
-import { Button } from '../components/Button';
-import { colors } from '../theme/colors';
+import { AppButton } from '../components/Button';
+import { SectionHeader } from '../components/SectionHeader';
+import { AppIcon, IconName } from '../components/AppIcon';
+import { AppBottomNavigation } from '../components/AppBottomNavigation';
+import { fontFamilies } from '../theme/typography';
 
 export const SuperAdminDashboardScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const { colors } = useTheme();
 
   const [data, setData] = useState<any>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -48,38 +62,104 @@ export const SuperAdminDashboardScreen: React.FC = () => {
 
   const s = data?.summary || {};
 
+  const operations: Array<{
+    title: string;
+    desc: string;
+    icon: IconName;
+    tint: string;
+    onPress: () => void;
+  }> = [
+    {
+      title: 'Staff & Approvals (Wardens / Assistants)',
+      desc: 'Create, edit, approve, assign hostels & view audit logs',
+      icon: 'shield',
+      tint: colors.primary,
+      onPress: () => navigation.navigate('StaffManagement'),
+    },
+    {
+      title: 'Student Directory & 6-Photo Registration',
+      desc: 'Register Student IDs, 6 face references, room transfers & dues',
+      icon: 'users',
+      tint: colors.accent,
+      onPress: () => navigation.navigate('StudentManagement', {}),
+    },
+    {
+      title: 'Attendance Schedules & Reports',
+      desc: 'Flexible hostel timings, overrides, daily/weekly/monthly reports',
+      icon: 'calendar',
+      tint: colors.primaryLight,
+      onPress: () => navigation.navigate('AttendanceSchedule', {}),
+    },
+    {
+      title: 'Razorpay Payment Dashboard',
+      desc: 'Live/Test status, transaction ledger, revenue & refunds',
+      icon: 'credit-card',
+      tint: colors.success,
+      onPress: () => navigation.navigate('PaymentDashboard', {}),
+    },
+    {
+      title: 'Hostel Management',
+      desc: 'Manage Kaveri (Boys), Ganga (Girls), Yamuna (PG) independently',
+      icon: 'building',
+      tint: '#8B5CF6',
+      onPress: () => navigation.navigate('HostelList'),
+    },
+    {
+      title: 'Rooms, Occupants & Inventory',
+      desc: 'Add/edit/delete rooms, view occupants & furniture inventory',
+      icon: 'bed',
+      tint: colors.warning,
+      onPress: () => navigation.navigate('RoomList', {}),
+    },
+    {
+      title: 'Broadcast Campus Notice',
+      desc: 'Send announcements and emergency updates to all hostels',
+      icon: 'bell',
+      tint: colors.error,
+      onPress: () => navigation.navigate('NotificationCenter'),
+    },
+  ];
+
   return (
-    <View style={styles.container}>
-      <Header
-        title="Super Admin Dashboard"
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <AppHeader
+        title="Super Admin Console"
         subtitle="Central Hostel Administration"
-        rightAction={{
-          label: 'Settings',
-          onPress: () => navigation.navigate('Settings'),
-        }}
+        rightElement={
+          <TouchableOpacity
+            onPress={() => navigation.navigate('Settings')}
+            style={[styles.iconBtn, { backgroundColor: colors.surfaceSubtle, borderColor: colors.border }]}
+          >
+            <AppIcon name="settings" size={18} color={colors.textPrimary} />
+          </TouchableOpacity>
+        }
       />
 
       <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: 56 }]}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} />}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} />
+        }
       >
         {/* Institutional Summary */}
+        <SectionHeader title="Campus Overview" subtitle="Live operational metrics" />
         <View style={styles.statsRow}>
           <StatWidget label="Hostels" value={s.total_hostels ?? 3} color={colors.primary} />
-          <StatWidget label="Students" value={s.total_students ?? 0} color={colors.accentTeal} />
-          <StatWidget label="Pending Approvals" value={s.pending_approvals ?? 0} color={colors.warning} />
+          <StatWidget label="Students" value={s.total_students ?? 0} color={colors.accent} />
+          <StatWidget label="Approvals" value={s.pending_approvals ?? 0} color={colors.warning} />
         </View>
 
         <View style={styles.statsRow}>
-          <StatWidget label="Wardens" value={s.total_wardens ?? 0} color={colors.navy} />
-          <StatWidget label="Assistants" value={s.total_assistants ?? 0} color={colors.accentPurple} />
+          <StatWidget label="Wardens" value={s.total_wardens ?? 0} color={colors.primaryLight} />
+          <StatWidget label="Assistants" value={s.total_assistants ?? 0} color="#8B5CF6" />
           <StatWidget label="Rooms" value={s.total_rooms ?? 0} color={colors.info} />
         </View>
 
         <View style={styles.statsRow}>
-          <StatWidget label="Present Today" value={s.today_present ?? 0} color={colors.success} />
-          <StatWidget label="Late Today" value={s.today_late ?? 0} color={colors.warning} />
-          <StatWidget label="Absent Today" value={s.today_absent ?? 0} color={colors.error} />
+          <StatWidget label="Present" value={s.today_present ?? 0} color={colors.success} />
+          <StatWidget label="Late" value={s.today_late ?? 0} color={colors.warning} />
+          <StatWidget label="Absent" value={s.today_absent ?? 0} color={colors.error} />
         </View>
 
         <View style={styles.statsRow}>
@@ -97,97 +177,79 @@ export const SuperAdminDashboardScreen: React.FC = () => {
           />
         </View>
 
-        {/* Central Management Navigation Cards */}
-        <Text style={styles.sectionTitle}>Administrative Operations</Text>
-        <Card>
-          <TouchableOpacity style={styles.menuRow} onPress={() => navigation.navigate('StaffManagement')}>
-            <Text style={styles.menuIcon}>🛡️</Text>
-            <View style={styles.menuText}>
-              <Text style={styles.menuTitle}>Staff & Approvals (Wardens / Assistants)</Text>
-              <Text style={styles.menuDesc}>Create, edit, approve, delete, assign hostels & view audit logs</Text>
+        {/* Central Management */}
+        <SectionHeader
+          title="Administrative Operations"
+          subtitle="Your hostel, all in one place"
+        />
+        <AppCard style={{ paddingVertical: 6 }}>
+          {operations.map((op, index) => (
+            <View key={op.title}>
+              <TouchableOpacity style={styles.menuRow} activeOpacity={0.75} onPress={op.onPress}>
+                <View style={[styles.menuIconWrap, { backgroundColor: `${op.tint}1A` }]}>
+                  <AppIcon name={op.icon} size={19} color={op.tint} />
+                </View>
+                <View style={styles.menuText}>
+                  <Text style={[styles.menuTitle, { color: colors.textPrimary }]} numberOfLines={1}>
+                    {op.title}
+                  </Text>
+                  <Text style={[styles.menuDesc, { color: colors.textSecondary }]} numberOfLines={2}>
+                    {op.desc}
+                  </Text>
+                </View>
+                <AppIcon name="chevron-right" size={18} color={colors.textMuted} />
+              </TouchableOpacity>
+              {index < operations.length - 1 ? (
+                <View style={[styles.divider, { backgroundColor: colors.border }]} />
+              ) : null}
             </View>
-            <Text style={styles.arrow}>›</Text>
-          </TouchableOpacity>
-
-          <View style={styles.divider} />
-
-          <TouchableOpacity style={styles.menuRow} onPress={() => navigation.navigate('StudentManagement', {})}>
-            <Text style={styles.menuIcon}>🎓</Text>
-            <View style={styles.menuText}>
-              <Text style={styles.menuTitle}>Student Directory & 6-Photo Registration</Text>
-              <Text style={styles.menuDesc}>Register Student IDs, 6 face references, room transfers & dues</Text>
-            </View>
-            <Text style={styles.arrow}>›</Text>
-          </TouchableOpacity>
-
-          <View style={styles.divider} />
-
-          <TouchableOpacity style={styles.menuRow} onPress={() => navigation.navigate('AttendanceSchedule', {})}>
-            <Text style={styles.menuIcon}>⏰</Text>
-            <View style={styles.menuText}>
-              <Text style={styles.menuTitle}>Attendance Schedules & Reports</Text>
-              <Text style={styles.menuDesc}>Flexible hostel timings, overrides, daily/weekly/monthly reports</Text>
-            </View>
-            <Text style={styles.arrow}>›</Text>
-          </TouchableOpacity>
-
-          <View style={styles.divider} />
-
-          <TouchableOpacity style={styles.menuRow} onPress={() => navigation.navigate('PaymentDashboard', {})}>
-            <Text style={styles.menuIcon}>💳</Text>
-            <View style={styles.menuText}>
-              <Text style={styles.menuTitle}>Razorpay Payment Dashboard</Text>
-              <Text style={styles.menuDesc}>Live/Test status, transaction ledger, revenue & refunds</Text>
-            </View>
-            <Text style={styles.arrow}>›</Text>
-          </TouchableOpacity>
-
-          <View style={styles.divider} />
-
-          <TouchableOpacity style={styles.menuRow} onPress={() => navigation.navigate('HostelList')}>
-            <Text style={styles.menuIcon}>🏢</Text>
-            <View style={styles.menuText}>
-              <Text style={styles.menuTitle}>Hostel Management</Text>
-              <Text style={styles.menuDesc}>Manage Kaveri (Boys), Ganga (Girls), Yamuna (PG) independently</Text>
-            </View>
-            <Text style={styles.arrow}>›</Text>
-          </TouchableOpacity>
-
-          <View style={styles.divider} />
-
-          <TouchableOpacity style={styles.menuRow} onPress={() => navigation.navigate('RoomList', {})}>
-            <Text style={styles.menuIcon}>🛏️</Text>
-            <View style={styles.menuText}>
-              <Text style={styles.menuTitle}>Rooms, Occupants & Inventory</Text>
-              <Text style={styles.menuDesc}>Add/edit/delete rooms, view occupants & furniture inventory</Text>
-            </View>
-            <Text style={styles.arrow}>›</Text>
-          </TouchableOpacity>
-
-          <View style={styles.divider} />
-
-          <TouchableOpacity style={styles.menuRow} onPress={() => navigation.navigate('NotificationCenter')}>
-            <Text style={styles.menuIcon}>📢</Text>
-            <View style={styles.menuText}>
-              <Text style={styles.menuTitle}>Broadcast Campus Notice</Text>
-              <Text style={styles.menuDesc}>Send announcements and emergency updates to all hostels</Text>
-            </View>
-            <Text style={styles.arrow}>›</Text>
-          </TouchableOpacity>
-        </Card>
+          ))}
+        </AppCard>
 
         {/* Data Export Box */}
-        <Card style={styles.exportCard}>
-          <Text style={styles.exportTitle}>Audit & Reporting Exports</Text>
-          <Text style={styles.exportDesc}>
+        <AppCard style={{ marginTop: 10 }}>
+          <Text style={[styles.exportTitle, { color: colors.textPrimary }]}>
+            Audit & Reporting Exports
+          </Text>
+          <Text style={[styles.exportDesc, { color: colors.textSecondary }]}>
             Download attendance reports with GPS geofence verification status and Asia/Kolkata timestamps.
           </Text>
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Button title="Export CSV" variant="outline" onPress={handleExportCsv} style={{ flex: 1 }} />
-            <Button title="Export PDF" variant="outline" onPress={handleExportPdf} style={{ flex: 1 }} />
+          <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
+            <AppButton title="Export CSV" variant="outline" size="sm" onPress={handleExportCsv} style={{ flex: 1 }} />
+            <AppButton title="Export PDF" variant="outline" size="sm" onPress={handleExportPdf} style={{ flex: 1 }} />
           </View>
-        </Card>
+        </AppCard>
       </ScrollView>
+
+      <AppBottomNavigation
+        items={[
+          { key: 'home', label: 'Console', icon: 'home', active: true, onPress: () => {} },
+          {
+            key: 'students',
+            label: 'Students',
+            icon: 'users',
+            onPress: () => navigation.navigate('StudentManagement', {}),
+          },
+          {
+            key: 'hostels',
+            label: 'Hostels',
+            icon: 'building',
+            onPress: () => navigation.navigate('HostelList'),
+          },
+          {
+            key: 'payments',
+            label: 'Payments',
+            icon: 'credit-card',
+            onPress: () => navigation.navigate('PaymentDashboard', {}),
+          },
+          {
+            key: 'settings',
+            label: 'Settings',
+            icon: 'settings',
+            onPress: () => navigation.navigate('Settings'),
+          },
+        ]}
+      />
     </View>
   );
 };
@@ -195,69 +257,60 @@ export const SuperAdminDashboardScreen: React.FC = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.background,
   },
   content: {
     paddingBottom: 24,
-    paddingTop: 8,
+  },
+  iconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   statsRow: {
     flexDirection: 'row',
     paddingHorizontal: 12,
-  },
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.8,
-    marginHorizontal: 16,
-    marginTop: 16,
-    marginBottom: 8,
   },
   menuRow: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 12,
   },
-  menuIcon: {
-    fontSize: 24,
+  menuIconWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
     marginRight: 12,
   },
   menuText: {
     flex: 1,
+    paddingRight: 8,
   },
   menuTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: colors.textPrimary,
+    fontFamily: fontFamilies.bold,
+    fontSize: 14,
   },
   menuDesc: {
+    fontFamily: fontFamilies.regular,
     fontSize: 12,
-    color: colors.textMuted,
     marginTop: 2,
-  },
-  arrow: {
-    fontSize: 20,
-    color: colors.textMuted,
   },
   divider: {
     height: 1,
-    backgroundColor: colors.border,
-  },
-  exportCard: {
-    marginTop: 12,
+    marginLeft: 52,
   },
   exportTitle: {
+    fontFamily: fontFamilies.bold,
     fontSize: 15,
-    fontWeight: '700',
-    color: colors.textPrimary,
-    marginBottom: 4,
   },
   exportDesc: {
-    fontSize: 13,
-    color: colors.textSecondary,
+    fontFamily: fontFamilies.regular,
+    fontSize: 12,
+    marginTop: 4,
     lineHeight: 18,
-    marginBottom: 12,
   },
 });

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, Alert, ActivityIndicator, TouchableOpacity,
   PermissionsAndroid, Platform, AppState, Linking
@@ -15,7 +15,9 @@ import { Header } from '../components/Header';
 import { Card } from '../components/Card';
 import { Button } from '../components/Button';
 import { Badge } from '../components/Badge';
-import { colors } from '../theme/colors';
+import { ThemeColors } from '../theme/colors';
+import { useTheme } from '../contexts/ThemeContext';
+import { fontFamilies } from '../theme/typography';
 
 type ScannerRouteProp = RouteProp<RootStackParamList, 'AttendanceScanner'>;
 
@@ -70,6 +72,8 @@ const bytesToBase64 = (bytes: Uint8Array): string => {
 };
 
 export const AttendanceScannerScreen: React.FC = () => {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const route = useRoute<ScannerRouteProp>();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { user } = useAuth();
@@ -730,7 +734,7 @@ export const AttendanceScannerScreen: React.FC = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   content: { paddingBottom: 32, paddingTop: 8 },
   windowCard: { backgroundColor: '#0F172A', borderColor: '#334155', borderWidth: 1 },

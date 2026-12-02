@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Modal
 } from 'react-native';
@@ -13,13 +13,17 @@ import { Card } from '../components/Card';
 import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
 import { Input } from '../components/Input';
-import { colors } from '../theme/colors';
+import { ThemeColors } from '../theme/colors';
+import { useTheme } from '../contexts/ThemeContext';
+import { fontFamilies } from '../theme/typography';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 type MessRouteProp = RouteProp<RootStackParamList, 'MessMenu'>;
 
 export const MessMenuScreen: React.FC = () => {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const route = useRoute<MessRouteProp>();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { user } = useAuth();
@@ -41,8 +45,6 @@ export const MessMenuScreen: React.FC = () => {
   const [bfTimings, setBfTimings] = useState('07:30 - 09:30');
   const [lunchItems, setLunchItems] = useState('');
   const [lunchTimings, setLunchTimings] = useState('12:30 - 14:30');
-  const [snacksItems, setSnacksItems] = useState('');
-  const [snacksTimings, setSnacksTimings] = useState('16:30 - 17:30');
   const [dinnerItems, setDinnerItems] = useState('');
   const [dinnerTimings, setDinnerTimings] = useState('19:30 - 21:30');
   const [specialItem, setSpecialItem] = useState('');
@@ -71,8 +73,6 @@ export const MessMenuScreen: React.FC = () => {
     setBfTimings(currentDayMenu?.breakfast?.timings || '07:30 - 09:30');
     setLunchItems((currentDayMenu?.lunch?.items || []).join(', '));
     setLunchTimings(currentDayMenu?.lunch?.timings || '12:30 - 14:30');
-    setSnacksItems((currentDayMenu?.evening_snacks?.items || ['Samosa', 'Tea']).join(', '));
-    setSnacksTimings(currentDayMenu?.evening_snacks?.timings || '16:30 - 17:30');
     setDinnerItems((currentDayMenu?.dinner?.items || []).join(', '));
     setDinnerTimings(currentDayMenu?.dinner?.timings || '19:30 - 21:30');
     setSpecialItem(currentDayMenu?.special_item || '');
@@ -91,7 +91,7 @@ export const MessMenuScreen: React.FC = () => {
           day: d,
           breakfast: { items: [], timings: '07:30 - 09:30' },
           lunch: { items: [], timings: '12:30 - 14:30' },
-          evening_snacks: { items: [], timings: '16:30 - 17:30' },
+          evening_snacks: null,
           dinner: { items: [], timings: '19:30 - 21:30' },
         };
         if (d !== selectedDay) return existing;
@@ -99,7 +99,7 @@ export const MessMenuScreen: React.FC = () => {
           day: d,
           breakfast: { items: parseItems(bfItems), timings: bfTimings.trim() || '07:30 - 09:30' },
           lunch: { items: parseItems(lunchItems), timings: lunchTimings.trim() || '12:30 - 14:30' },
-          evening_snacks: { items: parseItems(snacksItems), timings: snacksTimings.trim() || '16:30 - 17:30' },
+          evening_snacks: null,
           dinner: { items: parseItems(dinnerItems), timings: dinnerTimings.trim() || '19:30 - 21:30' },
           special_item: specialItem.trim() || null,
         };
@@ -199,10 +199,27 @@ export const MessMenuScreen: React.FC = () => {
           </Card>
         ) : null}
 
-        {renderMealCard('🍳 Breakfast', currentDayMenu?.breakfast, '07:30 - 09:30', 'Morning', 'warning', 'Breakfast')}
-        {renderMealCard('🍛 Lunch', currentDayMenu?.lunch, '12:30 - 14:30', 'Afternoon', 'primary', 'Lunch')}
-        {renderMealCard('☕ Evening Snacks', currentDayMenu?.evening_snacks, '16:30 - 17:30', 'Snacks', 'success', 'Snacks')}
-        {renderMealCard('🍲 Dinner', currentDayMenu?.dinner, '19:30 - 21:30', 'Evening', 'info', 'Dinner')}
+        {(() => {
+          const mealCards = [
+            { key: 'breakfast', title: '🍳 Breakfast', data: currentDayMenu?.breakfast, timing: '07:30 - 09:30', badge: 'Morning', variant: 'warning' as const, name: 'Breakfast' },
+            { key: 'lunch', title: '🍛 Lunch', data: currentDayMenu?.lunch, timing: '12:30 - 14:30', badge: 'Afternoon', variant: 'primary' as const, name: 'Lunch' },
+            { key: 'dinner', title: '🍲 Dinner', data: currentDayMenu?.dinner, timing: '19:30 - 21:30', badge: 'Night', variant: 'info' as const, name: 'Dinner' },
+          ].filter((m) => (m.data?.items || []).length > 0);
+
+          if (mealCards.length === 0) {
+            return (
+              <Card style={styles.mealCard}>
+                <Text style={styles.emptyMealText}>No meals configured for {selectedDay}.</Text>
+              </Card>
+            );
+          }
+
+          return mealCards.map((m) => (
+            <React.Fragment key={m.key}>
+              {renderMealCard(m.title, m.data, m.timing, m.badge, m.variant, m.name)}
+            </React.Fragment>
+          ));
+        })()}
       </ScrollView>
 
       {/* Edit Day Mess Menu Modal */}
@@ -222,9 +239,6 @@ export const MessMenuScreen: React.FC = () => {
               <Input label="🍛 Lunch Items (comma separated)" value={lunchItems} onChangeText={setLunchItems} placeholder="Rice, Dal, Roti, Sabzi" />
               <Input label="Lunch Timings" value={lunchTimings} onChangeText={setLunchTimings} placeholder="12:30 - 14:30" />
 
-              <Input label="☕ Evening Snacks Items (comma separated)" value={snacksItems} onChangeText={setSnacksItems} placeholder="Samosa, Tea" />
-              <Input label="Evening Snacks Timings" value={snacksTimings} onChangeText={setSnacksTimings} placeholder="16:30 - 17:30" />
-
               <Input label="🍲 Dinner Items (comma separated)" value={dinnerItems} onChangeText={setDinnerItems} placeholder="Rice, Roti, Paneer, Salad" />
               <Input label="Dinner Timings" value={dinnerTimings} onChangeText={setDinnerTimings} placeholder="19:30 - 21:30" />
 
@@ -239,7 +253,7 @@ export const MessMenuScreen: React.FC = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   content: { paddingBottom: 32 },
   daysScroll: { paddingHorizontal: 12, paddingVertical: 12 },

@@ -4,79 +4,121 @@ import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types';
 import { useAuth } from '../contexts/AuthContext';
-import { Header } from '../components/Header';
-import { Card } from '../components/Card';
-import { Badge } from '../components/Badge';
-import { colors } from '../theme/colors';
+import { useTheme } from '../contexts/ThemeContext';
+import { AppHeader } from '../components/Header';
+import { AppCard } from '../components/Card';
+import { StatusBadge } from '../components/Badge';
+import { SectionHeader } from '../components/SectionHeader';
+import { AppIcon } from '../components/AppIcon';
+import { fontFamilies } from '../theme/typography';
 
 export const ProfessorDashboardScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { user } = useAuth();
+  const { colors } = useTheme();
 
   return (
-    <View style={styles.container}>
-      <Header
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <AppHeader
         title="Faculty Portal"
         subtitle="HostelOS Academic Interface"
-        rightAction={{
-          label: 'Settings',
-          onPress: () => navigation.navigate('Settings'),
-        }}
+        rightElement={
+          <TouchableOpacity
+            onPress={() => navigation.navigate('Settings')}
+            style={[styles.iconBtn, { backgroundColor: colors.surfaceSubtle, borderColor: colors.border }]}
+          >
+            <AppIcon name="settings" size={18} color={colors.textPrimary} />
+          </TouchableOpacity>
+        }
       />
 
       <ScrollView contentContainerStyle={styles.content}>
-        <Card>
+        <AppCard>
           <View style={styles.badgeRow}>
-            <Text style={styles.name}>{user?.full_name}</Text>
-            <Badge label="Faculty" variant="primary" />
+            <Text style={[styles.name, { color: colors.textPrimary }]}>{user?.full_name}</Text>
+            <StatusBadge label="Faculty" variant="primary" dot />
           </View>
-          <Text style={styles.empId}>Employee ID: {user?.employee_id || 'EMP-2026'}</Text>
-          <Text style={styles.desc}>
-            Access official hostel circulars, institutional notices, and campus directory.
+          <Text style={[styles.empId, { color: colors.accent }]}>
+            Employee ID: {user?.employee_id || 'EMP-2026'}
           </Text>
-        </Card>
+          <Text style={[styles.desc, { color: colors.textSecondary }]}>
+            Access official hostel circulars, institutional notices, and the campus hostel directory.
+          </Text>
+        </AppCard>
 
-        <Text style={styles.sectionTitle}>Authorized Operations</Text>
-        <Card>
+        <SectionHeader title="Authorized Operations" subtitle="Simplifying Hostel Management" />
+        <AppCard style={{ paddingVertical: 6 }}>
           <TouchableOpacity
             style={styles.menuRow}
             onPress={() => navigation.navigate('NotificationCenter')}
           >
-            <Text style={styles.menuIcon}>📢</Text>
-            <View style={styles.menuText}>
-              <Text style={styles.menuTitle}>Hostel Notices & Circulars</Text>
-              <Text style={styles.menuDesc}>View authorized notices and announcements</Text>
+            <View style={[styles.menuIconWrap, { backgroundColor: colors.primarySoft }]}>
+              <AppIcon name="bell" size={19} color={colors.primary} />
             </View>
-            <Text style={styles.arrow}>›</Text>
+            <View style={styles.menuText}>
+              <Text style={[styles.menuTitle, { color: colors.textPrimary }]}>
+                Hostel Notices & Circulars
+              </Text>
+              <Text style={[styles.menuDesc, { color: colors.textSecondary }]}>
+                View authorized notices and announcements
+              </Text>
+            </View>
+            <AppIcon name="chevron-right" size={18} color={colors.textMuted} />
           </TouchableOpacity>
 
-          <View style={styles.divider} />
+          <View style={[styles.divider, { backgroundColor: colors.border }]} />
 
           <TouchableOpacity
             style={styles.menuRow}
             onPress={() => navigation.navigate('HostelList')}
           >
-            <Text style={styles.menuIcon}>🏢</Text>
-            <View style={styles.menuText}>
-              <Text style={styles.menuTitle}>Hostels Directory</Text>
-              <Text style={styles.menuDesc}>View hostel addresses and warden contacts</Text>
+            <View style={[styles.menuIconWrap, { backgroundColor: colors.accentSoft }]}>
+              <AppIcon name="building" size={19} color={colors.accent} />
             </View>
-            <Text style={styles.arrow}>›</Text>
+            <View style={styles.menuText}>
+              <Text style={[styles.menuTitle, { color: colors.textPrimary }]}>
+                Hostels Directory
+              </Text>
+              <Text style={[styles.menuDesc, { color: colors.textSecondary }]}>
+                View hostel addresses and warden contacts
+              </Text>
+            </View>
+            <AppIcon name="chevron-right" size={18} color={colors.textMuted} />
           </TouchableOpacity>
-        </Card>
+
+          <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+          <TouchableOpacity
+            style={styles.menuRow}
+            onPress={() => navigation.navigate('Profile')}
+          >
+            <View style={[styles.menuIconWrap, { backgroundColor: colors.successSoft }]}>
+              <AppIcon name="user" size={19} color={colors.success} />
+            </View>
+            <View style={styles.menuText}>
+              <Text style={[styles.menuTitle, { color: colors.textPrimary }]}>My Profile</Text>
+              <Text style={[styles.menuDesc, { color: colors.textSecondary }]}>
+                View faculty credentials and contact details
+              </Text>
+            </View>
+            <AppIcon name="chevron-right" size={18} color={colors.textMuted} />
+          </TouchableOpacity>
+        </AppCard>
       </ScrollView>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  content: {
-    paddingBottom: 24,
-    paddingTop: 8,
+  container: { flex: 1 },
+  content: { paddingBottom: 24, paddingTop: 8 },
+  iconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   badgeRow: {
     flexDirection: 'row',
@@ -85,58 +127,44 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   name: {
+    fontFamily: fontFamilies.bold,
     fontSize: 16,
-    fontWeight: '700',
-    color: colors.textPrimary,
   },
   empId: {
+    fontFamily: fontFamilies.semibold,
     fontSize: 12,
-    color: colors.textSecondary,
     marginBottom: 8,
   },
   desc: {
+    fontFamily: fontFamilies.regular,
     fontSize: 13,
-    color: colors.textMuted,
-    lineHeight: 18,
-  },
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.8,
-    marginHorizontal: 16,
-    marginTop: 16,
-    marginBottom: 8,
+    lineHeight: 19,
   },
   menuRow: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 12,
   },
-  menuIcon: {
-    fontSize: 24,
+  menuIconWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
     marginRight: 12,
   },
-  menuText: {
-    flex: 1,
-  },
+  menuText: { flex: 1, paddingRight: 8 },
   menuTitle: {
+    fontFamily: fontFamilies.bold,
     fontSize: 14,
-    fontWeight: '700',
-    color: colors.textPrimary,
   },
   menuDesc: {
+    fontFamily: fontFamilies.regular,
     fontSize: 12,
-    color: colors.textMuted,
     marginTop: 2,
-  },
-  arrow: {
-    fontSize: 20,
-    color: colors.textMuted,
   },
   divider: {
     height: 1,
-    backgroundColor: colors.border,
+    marginLeft: 52,
   },
 });

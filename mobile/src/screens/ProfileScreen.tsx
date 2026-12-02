@@ -1,20 +1,23 @@
 import React from 'react';
-import { View, Text, StyleSheet, ScrollView, Image, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Image, Alert } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types';
 import { useAuth } from '../contexts/AuthContext';
-import { Header } from '../components/Header';
-import { Card } from '../components/Card';
-import { Badge } from '../components/Badge';
-import { Button } from '../components/Button';
-import { colors } from '../theme/colors';
+import { useTheme } from '../contexts/ThemeContext';
+import { AppHeader } from '../components/Header';
+import { AppCard } from '../components/Card';
+import { StatusBadge } from '../components/Badge';
+import { AppButton } from '../components/Button';
+import { SectionHeader } from '../components/SectionHeader';
+import { AppIcon } from '../components/AppIcon';
+import { fontFamilies } from '../theme/typography';
 
 const SAMPLE_REFERENCES = [
   { id: 1, label: 'Official Profile Photo', angle: 'Frontal', isPrimary: true },
   { id: 2, label: 'Reference 1', angle: 'Neutral Front', isPrimary: false },
-  { id: 3, label: 'Reference 2', angle: 'Left Profile (15°)', isPrimary: false },
-  { id: 4, label: 'Reference 3', angle: 'Right Profile (15°)', isPrimary: false },
+  { id: 3, label: 'Reference 2', angle: 'Left Profile', isPrimary: false },
+  { id: 4, label: 'Reference 3', angle: 'Right Profile', isPrimary: false },
   { id: 5, label: 'Reference 4', angle: 'Slight Smile', isPrimary: false },
   { id: 6, label: 'Reference 5', angle: 'Upward Angle', isPrimary: false },
 ];
@@ -22,57 +25,86 @@ const SAMPLE_REFERENCES = [
 export const ProfileScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { user, logout } = useAuth();
+  const { colors } = useTheme();
 
-  // If user has enrolled face reference photos, display them; otherwise fallback to default avatars
-  const profilePhoto = user?.profile_photo_url || (user?.face_reference_photos && user.face_reference_photos[0]) || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80';
-  const references = user?.face_reference_photos && user.face_reference_photos.length >= 6
-    ? user.face_reference_photos
-    : [
-        profilePhoto,
-        'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&auto=format&fit=crop&q=80',
-        'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=400&auto=format&fit=crop&q=80',
-        'https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?w=400&auto=format&fit=crop&q=80',
-        'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=400&auto=format&fit=crop&q=80',
-        'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=400&auto=format&fit=crop&q=80',
-      ];
+  const profilePhoto =
+    user?.profile_photo_url ||
+    (user?.face_reference_photos && user.face_reference_photos[0]) ||
+    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80';
+  const references =
+    user?.face_reference_photos && user.face_reference_photos.length >= 6
+      ? user.face_reference_photos
+      : [
+          profilePhoto,
+          'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&auto=format&fit=crop&q=80',
+          'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=400&auto=format&fit=crop&q=80',
+          'https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?w=400&auto=format&fit=crop&q=80',
+          'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=400&auto=format&fit=crop&q=80',
+          'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=400&auto=format&fit=crop&q=80',
+        ];
+
+  const handleLogout = () => {
+    Alert.alert('Sign Out', 'Are you sure you want to log out?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Log Out',
+        style: 'destructive',
+        onPress: async () => {
+          await logout();
+          navigation.replace('Login');
+        },
+      },
+    ]);
+  };
 
   return (
-    <View style={styles.container}>
-      <Header title="My Profile" onBack={() => navigation.goBack()} />
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <AppHeader title="My Profile" subtitle="Identity & Hostel Record" onBack={() => navigation.goBack()} />
 
       <ScrollView contentContainerStyle={styles.content}>
-        {/* Profile Card with Official Photo (Photo 1 from Signup) */}
-        <Card style={styles.card}>
+        <AppCard style={styles.card}>
           <View style={styles.avatarRow}>
-            <View style={styles.avatarContainer}>
+            <View style={[styles.avatarContainer, { borderColor: colors.primary }]}>
               <Image source={{ uri: profilePhoto }} style={styles.avatarImage} />
-              <View style={styles.verifiedDot}>
-                <Text style={styles.checkIcon}>✓</Text>
+              <View style={[styles.verifiedDot, { backgroundColor: colors.success, borderColor: colors.surface }]}>
+                <AppIcon name="check" size={11} color="#FFFFFF" strokeWidth={3} />
               </View>
             </View>
             <View style={styles.headerInfo}>
-              <Text style={styles.name}>{user?.full_name || 'Enrolled User'}</Text>
-              <Text style={styles.email}>{user?.email}</Text>
-              <View style={{ marginTop: 6, flexDirection: 'row', gap: 6 }}>
-                <Badge label={user?.role?.replace('_', ' ') || 'student'} variant="primary" />
-                <Badge label="Photo 1 Verified" variant="success" />
+              <Text style={[styles.name, { color: colors.textPrimary }]} numberOfLines={1}>
+                {user?.full_name || 'Enrolled User'}
+              </Text>
+              <Text style={[styles.email, { color: colors.textSecondary }]} numberOfLines={1}>
+                {user?.email}
+              </Text>
+              <View style={styles.badgeRow}>
+                <StatusBadge label={user?.role?.replace('_', ' ') || 'student'} variant="primary" />
+                <StatusBadge label="Verified" variant="success" dot />
               </View>
             </View>
           </View>
-        </Card>
+        </AppCard>
 
-        {/* 6 Biometric Reference Photos Gallery */}
-        <Text style={styles.sectionTitle}>Registered Biometric References (6 Photos)</Text>
-        <Card style={styles.galleryCard}>
-          <Text style={styles.gallerySubtitle}>
-            These 6 face angles were captured during signup. Photo 1 is your official profile avatar; Photos 2–6 are reference templates for fixed-window attendance roll call.
+        <SectionHeader
+          title="Biometric References (6 Photos)"
+          subtitle="Enrolled for attendance verification"
+        />
+        <AppCard>
+          <Text style={[styles.gallerySubtitle, { color: colors.textSecondary }]}>
+            Photo 1 is your official profile avatar; Photos 2–6 are reference templates for fixed-window attendance roll call.
           </Text>
 
           <View style={styles.photoGrid}>
             {SAMPLE_REFERENCES.map((item, idx) => {
               const photoUri = references[idx] || profilePhoto;
               return (
-                <View key={item.id} style={[styles.photoThumbCard, item.isPrimary && styles.primaryThumbCard]}>
+                <View
+                  key={item.id}
+                  style={[
+                    styles.photoThumbCard,
+                    { borderColor: item.isPrimary ? colors.primary : colors.border },
+                  ]}
+                >
                   <Image source={{ uri: photoUri }} style={styles.thumbImage} />
                   <View style={styles.thumbTag}>
                     <Text style={styles.thumbTagText}>{item.isPrimary ? '★ Profile' : `#${item.id}`}</Text>
@@ -81,55 +113,41 @@ export const ProfileScreen: React.FC = () => {
               );
             })}
           </View>
-        </Card>
+        </AppCard>
 
-        {/* Institutional Credentials */}
-        <Text style={styles.sectionTitle}>Institutional Credentials</Text>
-        <Card>
+        <SectionHeader title="Institutional Credentials" subtitle="Verified campus allocation" />
+        <AppCard>
           <View style={styles.infoRow}>
-            <Text style={styles.label}>Assigned Hostel:</Text>
-            <Text style={styles.val}>{user?.hostel_id || 'Not Assigned'}</Text>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>Assigned Hostel</Text>
+            <Text style={[styles.val, { color: colors.textPrimary }]}>{user?.hostel_id || 'Not Assigned'}</Text>
           </View>
-
-          <View style={styles.divider} />
-
+          <View style={[styles.divider, { backgroundColor: colors.border }]} />
           <View style={styles.infoRow}>
-            <Text style={styles.label}>Room Number:</Text>
-            <Text style={styles.val}>{user?.room_number || 'N/A'}</Text>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>Room Number</Text>
+            <Text style={[styles.val, { color: colors.textPrimary }]}>{user?.room_number || 'N/A'}</Text>
           </View>
-
-          <View style={styles.divider} />
-
+          <View style={[styles.divider, { backgroundColor: colors.border }]} />
           <View style={styles.infoRow}>
-            <Text style={styles.label}>Registration / Emp ID:</Text>
-            <Text style={styles.val}>{user?.registration_number || user?.employee_id || 'REG2026'}</Text>
-          </View>
-
-          <View style={styles.divider} />
-
-          <View style={styles.infoRow}>
-            <Text style={styles.label}>Attendance Method:</Text>
-            <Text style={[styles.val, { color: colors.success }]}>
-              Fixed Window Face + 4-Point GPS
+            <Text style={[styles.label, { color: colors.textSecondary }]}>Registration / Emp ID</Text>
+            <Text style={[styles.val, { color: colors.textPrimary }]}>
+              {user?.registration_number || user?.employee_id || 'REG2026'}
             </Text>
           </View>
-        </Card>
+          <View style={[styles.divider, { backgroundColor: colors.border }]} />
+          <View style={styles.infoRow}>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>Attendance Method</Text>
+            <Text style={[styles.val, { color: colors.success }]}>Face + 4-Point GPS</Text>
+          </View>
+        </AppCard>
 
         <View style={styles.btnArea}>
-          <Button
-            title="App Settings"
+          <AppButton
+            title="App Settings & Theme"
             variant="outline"
             onPress={() => navigation.navigate('Settings')}
-            style={{ marginBottom: 10 }}
+            style={{ marginBottom: 8 }}
           />
-          <Button
-            title="Sign Out"
-            variant="danger"
-            onPress={async () => {
-              await logout();
-              navigation.replace('Login');
-            }}
-          />
+          <AppButton title="Sign Out" variant="danger" onPress={handleLogout} />
         </View>
       </ScrollView>
     </View>
@@ -137,145 +155,100 @@ export const ProfileScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  content: {
-    paddingBottom: 28,
-    paddingTop: 10,
-  },
-  card: {
-    padding: 16,
-  },
-  avatarRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
+  container: { flex: 1 },
+  content: { paddingBottom: 32, paddingTop: 6 },
+  card: { marginTop: 10 },
+  avatarRow: { flexDirection: 'row', alignItems: 'center' },
   avatarContainer: {
-    position: 'relative',
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    borderWidth: 2,
     marginRight: 14,
+    position: 'relative',
   },
   avatarImage: {
-    width: 70,
-    height: 70,
-    borderRadius: 35,
-    backgroundColor: colors.navy,
-    borderWidth: 2,
-    borderColor: colors.primary,
+    width: '100%',
+    height: '100%',
+    borderRadius: 34,
   },
   verifiedDot: {
     position: 'absolute',
-    bottom: 0,
-    right: 0,
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: colors.success,
+    bottom: -2,
+    right: -2,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: '#FFFFFF',
   },
-  checkIcon: {
-    fontSize: 10,
-    fontWeight: '900',
-    color: '#FFFFFF',
-  },
-  headerInfo: {
-    flex: 1,
-  },
+  headerInfo: { flex: 1 },
   name: {
+    fontFamily: fontFamilies.bold,
     fontSize: 18,
-    fontWeight: '800',
-    color: colors.textPrimary,
   },
   email: {
-    fontSize: 12,
-    color: colors.textMuted,
+    fontFamily: fontFamilies.regular,
+    fontSize: 13,
     marginTop: 2,
   },
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: colors.textSecondary,
-    marginLeft: 16,
-    marginTop: 18,
-    marginBottom: 8,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  galleryCard: {
-    padding: 14,
+  badgeRow: {
+    flexDirection: 'row',
+    gap: 6,
+    marginTop: 8,
   },
   gallerySubtitle: {
+    fontFamily: fontFamilies.regular,
     fontSize: 12,
-    color: colors.textSecondary,
-    lineHeight: 16,
+    lineHeight: 18,
     marginBottom: 12,
   },
   photoGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
-    gap: 8,
   },
   photoThumbCard: {
     width: '31%',
     aspectRatio: 1,
-    borderRadius: 8,
+    borderRadius: 12,
     overflow: 'hidden',
-    backgroundColor: '#0F172A',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    position: 'relative',
+    marginBottom: 8,
+    borderWidth: 1.5,
   },
-  primaryThumbCard: {
-    borderColor: colors.primary,
-    borderWidth: 2,
-  },
-  thumbImage: {
-    width: '100%',
-    height: '100%',
-    resizeMode: 'cover',
-  },
+  thumbImage: { width: '100%', height: '100%' },
   thumbTag: {
     position: 'absolute',
     bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    paddingVertical: 2,
+    backgroundColor: 'rgba(15, 23, 42, 0.72)',
+    paddingVertical: 3,
     alignItems: 'center',
   },
   thumbTagText: {
-    fontSize: 9,
-    fontWeight: '800',
+    fontFamily: fontFamilies.bold,
     color: '#FFFFFF',
+    fontSize: 10,
   },
   infoRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 8,
+    paddingVertical: 11,
   },
   label: {
+    fontFamily: fontFamilies.regular,
     fontSize: 13,
-    color: colors.textMuted,
-    fontWeight: '600',
   },
   val: {
+    fontFamily: fontFamilies.bold,
     fontSize: 13,
-    fontWeight: '700',
-    color: colors.textPrimary,
   },
-  divider: {
-    height: 1,
-    backgroundColor: colors.border,
-    marginVertical: 4,
-  },
+  divider: { height: 1 },
   btnArea: {
-    marginTop: 24,
-    paddingHorizontal: 16,
+    marginHorizontal: 16,
+    marginTop: 14,
   },
 });
