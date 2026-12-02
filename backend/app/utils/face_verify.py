@@ -135,18 +135,38 @@ def _score_pair(face_a: np.ndarray, face_b: np.ndarray) -> float:
 
 
 def _compare_face_crops(face_a: np.ndarray, face_b: np.ndarray) -> float:
-    # Shift-tolerant alignment across small +/-3px offsets to handle natural head movement
-    best = _score_pair(face_a, face_b)
+    # Handle front-camera horizontal mirroring, slight +/-3px head shift, and +/-10% distance scale
     h, w = face_a.shape[:2]
-    for dy in (-3, 0, 3):
-        for dx in (-3, 0, 3):
-            if dx == 0 and dy == 0:
-                continue
-            M = np.float32([[1, 0, dx], [0, 1, dy]])
-            shifted = cv2.warpAffine(face_a, M, (w, h), borderMode=cv2.BORDER_REPLICATE)
-            s = _score_pair(shifted, face_b)
-            if s > best:
-                best = s
+    candidates = [face_a, cv2.flip(face_a, 1)]
+    best = 0.0
+    for base in candidates:
+        for scale in (0.90, 1.0, 1.10):
+            if scale != 1.0:
+                nh, nw = int(h * scale), int(w * scale)
+                scaled = cv2.resize(base, (nw, nh), interpolation=cv2.INTER_AREA)
+                if scale > 1.0:
+                    y0 = (nh - h) // 2
+                    x0 = (nw - w) // 2
+                    proc = scaled[y0 : y0 + h, x0 : x0 + w]
+                else:
+                    pad_y = (h - nh) // 2
+                    pad_x = (w - nw) // 2
+                    proc = cv2.copyMakeBorder(
+                        scaled, pad_y, h - nh - pad_y, pad_x, w - nw - pad_x, cv2.BORDER_REPLICATE
+                    )
+            else:
+                proc = base
+
+            for dy in (-3, 0, 3):
+                for dx in (-3, 0, 3):
+                    if dx == 0 and dy == 0:
+                        s = _score_pair(proc, face_b)
+                    else:
+                        M = np.float32([[1, 0, dx], [0, 1, dy]])
+                        shifted = cv2.warpAffine(proc, M, (w, h), borderMode=cv2.BORDER_REPLICATE)
+                        s = _score_pair(shifted, face_b)
+                    if s > best:
+                        best = s
     return best
 
 

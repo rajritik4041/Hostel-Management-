@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, Alert, ActivityIndicator, TouchableOpacity, Image, PermissionsAndroid, Platform
+  View, Text, StyleSheet, ScrollView, Alert, ActivityIndicator, TouchableOpacity,
+  PermissionsAndroid, Platform, AppState, Linking
 } from 'react-native';
-import { useRoute, useNavigation, RouteProp } from '@react-navigation/native';
+import { useRoute, useNavigation, RouteProp, useIsFocused } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { launchCamera } from 'react-native-image-picker';
+import { Camera, CommonResolutions, type CameraRef, useCameraDevice, useCameraPermission, usePhotoOutput } from 'react-native-vision-camera';
 import Geolocation from '@react-native-community/geolocation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RootStackParamList } from '../types';
@@ -27,6 +28,16 @@ type GpsState =
   | 'INSIDE_PERIMETER'
   | 'OUTSIDE_PERIMETER';
 
+type FaceVerifyPhase =
+  | 'Initializing Camera...'
+  | 'Camera Ready'
+  | 'Searching for Face...'
+  | 'Face Detected'
+  | 'Analyzing Face...'
+  | 'Matching Registered Photos...'
+  | 'Face Not Matched - Please Try Again'
+  | 'Face Verified Successfully';
+
 const GPS_BADGE_MAP: Record<GpsState, { label: string; variant: 'success' | 'danger' | 'warning' | 'info' }> = {
   GPS_LOADING: { label: 'Checking GPS...', variant: 'info' },
   GPS_PERMISSION_DENIED: { label: 'Permission Denied', variant: 'danger' },
@@ -37,42 +48,193 @@ const GPS_BADGE_MAP: Record<GpsState, { label: string; variant: 'success' | 'dan
   OUTSIDE_PERIMETER: { label: 'OUTSIDE PERIMETER', variant: 'danger' },
 };
 
+const CAPTURE_SETTINGS = { flashMode: 'off' as const, enableShutterSound: false };
+const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+const bytesToBase64 = (bytes: Uint8Array): string => {
+  const parts: string[] = [];
+  for (let i = 0; i < bytes.length; i += 3) {
+    const a = bytes[i];
+    const b = i + 1 < bytes.length ? bytes[i + 1] : 0;
+    const c = i + 2 < bytes.length ? bytes[i + 2] : 0;
+    const triple = (a << 16) | (b << 8) | c;
+    parts.push(
+      BASE64_ALPHABET[(triple >> 18) & 63],
+      BASE64_ALPHABET[(triple >> 12) & 63],
+      i + 1 < bytes.length ? BASE64_ALPHABET[(triple >> 6) & 63] : '=',
+      i + 2 < bytes.length ? BASE64_ALPHABET[triple & 63] : '=',
+    );
+  }
+  return parts.join('');
+};
+
 export const AttendanceScannerScreen: React.FC = () => {
   const route = useRoute<ScannerRouteProp>();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
+  const isFocused = useIsFocused();
   const hostelId = route.params.hostelId;
 
+  // VisionCamera front-facing device & permissions
+  const frontDevice = useCameraDevice('front');
+  const { hasPermission, requestPermission, canRequestPermission } = useCameraPermission();
+  const photoOutput = usePhotoOutput({
+    targetResolution: CommonResolutions.HD_4_3,
+    containerFormat: 'jpeg',
+    qualityPrioritization: 'balanced',
+    quality: 0.72,
+  });
+  const cameraRef = useRef<CameraRef>(null);
+  const [appState, setAppState] = useState(AppState.currentState);
+  const [cameraReady, setCameraReady] = useState(false);
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const [permissionDenied, setPermissionDenied] = useState(false);
+
+  // Session & Time Window
   const [activeSession, setActiveSession] = useState<any>(null);
   const [isWindowOpen, setIsWindowOpen] = useState(false);
   const [sessionStartTime, setSessionStartTime] = useState('20:00');
   const [sessionEndTime, setSessionEndTime] = useState('22:30');
-  
+
   // Live GPS Coordinates
   const [gpsLatitude, setGpsLatitude] = useState<number | null>(null);
   const [gpsLongitude, setGpsLongitude] = useState<number | null>(null);
   const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null);
   const [gpsState, setGpsState] = useState<GpsState>('GPS_LOADING');
   const [locVerifying, setLocVerifying] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
   const [locationStatus, setLocationStatus] = useState<any>(null);
 
-  // Live Face Capture & Pre-Verification State (no stock/default placeholder allowed)
-  const [capturedSelfie, setCapturedSelfie] = useState<string | null>(null);
-  const [capturedAt, setCapturedAt] = useState<string | null>(null);
-  const [faceVerifying, setFaceVerifying] = useState(false);
+  // Automatic Live Face Verification State
+  const [facePhase, setFacePhase] = useState<FaceVerifyPhase>('Initializing Camera...');
+  const [faceGuidance, setFaceGuidance] = useState<string>('Position your face inside the circle.');
   const [faceVerified, setFaceVerified] = useState(false);
-  const [faceVerifyMessage, setFaceVerifyMessage] = useState<string>('');
-  const [faceAngleStatus, setFaceAngleStatus] = useState<'Ready' | 'Captured' | 'Verifying'>('Ready');
+  const [verifiedSelfieDataUri, setVerifiedSelfieDataUri] = useState<string | null>(null);
+  const [verifiedAtIso, setVerifiedAtIso] = useState<string | null>(null);
+  const [matchPercent, setMatchPercent] = useState<number | null>(null);
   const [alreadyMarkedRecord, setAlreadyMarkedRecord] = useState<any>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const verifyingFrameRef = useRef(false);
   const submittingRef = useRef(false);
+  const faceVerifiedRef = useRef(false);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (next) => setAppState(next));
+    return () => sub.remove();
+  }, []);
+
+  useEffect(() => {
+    initCameraPermission();
+  }, []);
 
   useEffect(() => {
     fetchActiveSession();
     checkAlreadyMarked();
     fetchLiveGPS();
   }, [hostelId]);
+
+  useEffect(() => {
+    if (hasPermission) setPermissionDenied(false);
+  }, [hasPermission]);
+
+  const initCameraPermission = async () => {
+    if (hasPermission) {
+      setPermissionDenied(false);
+      return;
+    }
+    if (!canRequestPermission) {
+      setPermissionDenied(true);
+      return;
+    }
+    const granted = await requestPermission();
+    setPermissionDenied(!granted);
+  };
+
+  const isCameraActive =
+    isFocused &&
+    appState === 'active' &&
+    hasPermission &&
+    Boolean(frontDevice) &&
+    !faceVerified &&
+    !alreadyMarkedRecord;
+
+  // Controlled throttled automatic frame verification loop (every 2.6s)
+  useEffect(() => {
+    if (!isCameraActive || !cameraReady) return;
+    setFacePhase('Searching for Face...');
+
+    const timer = setInterval(async () => {
+      if (
+        verifyingFrameRef.current ||
+        faceVerifiedRef.current ||
+        !cameraRef.current ||
+        alreadyMarkedRecord
+      ) {
+        return;
+      }
+      verifyingFrameRef.current = true;
+      try {
+        setFacePhase('Analyzing Face...');
+        const photo = await photoOutput.capturePhoto(CAPTURE_SETTINGS, {});
+        let dataUri: string;
+        try {
+          const encoded = await photo.getFileDataAsync();
+          dataUri = `data:image/jpeg;base64,${bytesToBase64(new Uint8Array(encoded))}`;
+        } finally {
+          photo.dispose();
+        }
+        if (faceVerifiedRef.current) return;
+        const nowIso = new Date().toISOString();
+
+        setFacePhase('Matching Registered Photos...');
+        const res = await mainApi.post('/attendance/verify-face', {
+          face_image: dataUri,
+          capture_source: 'live_camera',
+          captured_at: nowIso,
+        });
+
+        if (res.data?.verified) {
+          faceVerifiedRef.current = true;
+          setFaceVerified(true);
+          setVerifiedSelfieDataUri(dataUri);
+          setVerifiedAtIso(nowIso);
+          setMatchPercent(res.data?.match_percent || null);
+          setFacePhase('Face Verified Successfully');
+          setFaceGuidance(res.data?.message || 'Identity and liveness verified.');
+        } else {
+          setFacePhase('Face Not Matched - Please Try Again');
+          setFaceGuidance(res.data?.message || 'Look straight into the front camera.');
+        }
+      } catch (e: any) {
+        if (faceVerifiedRef.current) return;
+        const detail = String(e.response?.data?.detail || '');
+        if (/no human face/i.test(detail)) {
+          setFacePhase('Searching for Face...');
+          setFaceGuidance('Position your face inside the circle and keep your face visible.');
+        } else if (/faces detected/i.test(detail)) {
+          setFacePhase('Face Not Matched - Please Try Again');
+          setFaceGuidance('Only one person should be in front of the camera.');
+        } else if (/dark|overexposed/i.test(detail)) {
+          setFacePhase('Face Not Matched - Please Try Again');
+          setFaceGuidance('Improve lighting so your face is clearly visible.');
+        } else if (/blurry|resolution/i.test(detail)) {
+          setFacePhase('Face Not Matched - Please Try Again');
+          setFaceGuidance('Hold steady and move closer to the camera.');
+        } else if (detail) {
+          setFacePhase('Face Not Matched - Please Try Again');
+          setFaceGuidance(detail);
+        } else {
+          setFacePhase('Searching for Face...');
+          setFaceGuidance('Hold still inside the circle while the camera retries.');
+        }
+      } finally {
+        verifyingFrameRef.current = false;
+      }
+    }, 2600);
+
+    return () => clearInterval(timer);
+  }, [isCameraActive, cameraReady, faceVerified, alreadyMarkedRecord, photoOutput]);
 
   const checkAlreadyMarked = async () => {
     try {
@@ -82,7 +244,7 @@ export const AttendanceScannerScreen: React.FC = () => {
       } else {
         setAlreadyMarkedRecord(null);
       }
-    } catch (e) {
+    } catch {
       // ignore
     }
   };
@@ -96,7 +258,6 @@ export const AttendanceScannerScreen: React.FC = () => {
         setSessionStartTime(res.data.start_time);
         setSessionEndTime(res.data.end_time);
       } else {
-        // Fallback to general session listing if active endpoint returns false
         const listRes = await mainApi.get(`/attendance/sessions?hostel_id=${hostelId}`);
         const active = listRes.data.find((s: any) => s.is_active);
         if (active) {
@@ -111,8 +272,6 @@ export const AttendanceScannerScreen: React.FC = () => {
       }
     } catch (e) {
       console.warn('Error fetching active session:', e);
-      // Fallback
-      setIsWindowOpen(true);
     }
   };
 
@@ -141,7 +300,6 @@ export const AttendanceScannerScreen: React.FC = () => {
         setGpsState('GPS_UNAVAILABLE');
       }
     } catch (e: any) {
-      console.warn('Location check failed:', e);
       setGpsState('GPS_UNAVAILABLE');
       setLocationStatus({
         is_inside: false,
@@ -224,7 +382,6 @@ export const AttendanceScannerScreen: React.FC = () => {
             classifyGpsError(highAccErr);
             return;
           }
-          // Fallback to Network / Wi-Fi / Cell provider when GPS satellite fix times out or is unavailable
           Geolocation.getCurrentPosition(
             onSuccess,
             (fallbackErr) => {
@@ -242,148 +399,25 @@ export const AttendanceScannerScreen: React.FC = () => {
     }
   };
 
-  const verifyFaceOnServer = async (imageDataUri: string, capIso: string) => {
-    setFaceVerifying(true);
-    setFaceVerified(false);
-    setFaceVerifyMessage('Checking face against your 6 registered reference photos...');
-    setFaceAngleStatus('Verifying');
-    try {
-      const res = await mainApi.post('/attendance/verify-face', {
-        face_image: imageDataUri,
-        capture_source: 'live_camera',
-        captured_at: capIso,
-      });
-      setFaceVerified(true);
-      setFaceVerifyMessage(res.data?.message || 'Face verified!');
-      setFaceAngleStatus('Captured');
-
-      // Automatic attendance submission once all conditions pass
-      if (activeSession && isWindowOpen && gpsState === 'INSIDE_PERIMETER' && !alreadyMarkedRecord) {
-        await submitAttendancePayload(imageDataUri, capIso);
-      }
-    } catch (e: any) {
-      const detail = e.response?.data?.detail || 'Face verification failed. Please retake a clear single-face selfie.';
-      setFaceVerified(false);
-      setFaceVerifyMessage(detail);
-      setFaceAngleStatus('Ready');
-      Alert.alert('Face Verification Failed', detail);
-    } finally {
-      setFaceVerifying(false);
-    }
-  };
-
-  const handleCaptureNewSelfie = async () => {
-    try {
-      if (Platform.OS === 'android') {
-        const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.CAMERA, {
-          title: 'Camera Permission',
-          message: 'HostelOS needs front camera access to capture your live attendance selfie.',
-          buttonPositive: 'Allow',
-          buttonNegative: 'Cancel',
-        });
-        if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
-          Alert.alert('Camera Permission Denied', 'Front camera access is required for live face attendance.');
-          return;
-        }
-      }
-
-      const res = await launchCamera({
-        mediaType: 'photo',
-        cameraType: 'front',
-        includeBase64: true,
-        quality: 0.7,
-        maxWidth: 640,
-        maxHeight: 640,
-      });
-      if (res.didCancel) return;
-      if (res.errorCode) {
-        Alert.alert('Camera Error', res.errorMessage || res.errorCode);
-        return;
-      }
-      const asset = res.assets?.[0];
-      if (!asset?.base64) {
-        Alert.alert('Capture Error', 'Could not read live selfie image. Please try again.');
-        return;
-      }
-      const dataUri = `data:image/jpeg;base64,${asset.base64}`;
-      const nowIso = new Date().toISOString();
-      setCapturedSelfie(dataUri);
-      setCapturedAt(nowIso);
-      await verifyFaceOnServer(dataUri, nowIso);
-    } catch (e: any) {
-      Alert.alert('Camera Error', e?.message || 'Failed to open front camera.');
-    }
-  };
-
-  const submitAttendancePayload = async (selfieOverride?: string, capAtOverride?: string) => {
-    if (submittingRef.current || alreadyMarkedRecord) return;
-    if (!activeSession || !isWindowOpen || !locationStatus?.is_inside || gpsLatitude === null || gpsLongitude === null) {
-      return;
-    }
-    const useSelfie = selfieOverride || capturedSelfie;
-    const useCapAt = capAtOverride || capturedAt || new Date().toISOString();
-    if (!useSelfie) return;
-
-    submittingRef.current = true;
-    setSubmitting(true);
-    setFaceAngleStatus('Verifying');
-    try {
-      const res = await mainApi.post('/attendance/mark', {
-        session_id: activeSession.id,
-        hostel_id: hostelId,
-        latitude: gpsLatitude,
-        longitude: gpsLongitude,
-        accuracy: gpsAccuracy || 15.0,
-        face_image: useSelfie,
-        capture_source: 'live_camera',
-        captured_at: useCapAt,
-        face_verified: true,
-      });
-
-      setAlreadyMarkedRecord({
-        status: res.data.status,
-        attendance_date: res.data.attendance_date,
-        marked_at_ist: new Date().toLocaleTimeString(),
-      });
-
-      Alert.alert(
-        'Attendance Verified & Marked! 🎉',
-        `Student: ${user?.full_name || 'Enrolled Student'}\nStatus: ${res.data.status.toUpperCase()}\nDate: ${res.data.attendance_date}\nMethod: Live Face Match + 4-Point GPS Geofence\nHostel: ${hostelId}`,
-        [
-          {
-            text: 'View Roll Call History',
-            onPress: () => navigation.replace('AttendanceHistory', {}),
-          },
-        ]
-      );
-    } catch (e: any) {
-      setFaceAngleStatus('Captured');
-      const detail = e.response?.data?.detail || 'Failed to mark attendance.';
-      if (e.response?.data?.code === 'ALREADY_MARKED' && e.response?.data?.existing_record) {
-        setAlreadyMarkedRecord(e.response.data.existing_record);
-      }
-      Alert.alert('Attendance Verification Failed', detail);
-    } finally {
-      submittingRef.current = false;
-      setSubmitting(false);
-    }
-  };
-
   const handleMarkAttendance = async () => {
-    if (alreadyMarkedRecord) {
-      Alert.alert(
-        'Already Recorded',
-        `Your attendance for this session has already been recorded (${String(alreadyMarkedRecord.status || 'present').toUpperCase()}).`
-      );
+    if (submittingRef.current || alreadyMarkedRecord) return;
+    if (!faceVerified || !verifiedSelfieDataUri || !verifiedAtIso) {
+      Alert.alert('Face Verification Required', 'Please complete live face verification first.');
       return;
     }
-    if (!capturedSelfie || !faceVerified) {
-      Alert.alert(
-        'Face Verification Required',
-        faceVerifyMessage || 'Please snap a fresh single-face selfie and pass face verification before marking attendance.'
-      );
+
+    // Revalidate face freshness (< 180s)
+    const ageMs = Date.now() - new Date(verifiedAtIso).getTime();
+    if (ageMs > 170000) {
+      faceVerifiedRef.current = false;
+      setFaceVerified(false);
+      setVerifiedSelfieDataUri(null);
+      setFacePhase('Searching for Face...');
+      setFaceGuidance('Verification expired. Look into the camera to re-verify.');
+      Alert.alert('Verification Expired', 'Please look at the camera again to re-verify your face.');
       return;
     }
+
     if (!activeSession) {
       Alert.alert('No Session Active', 'Hostel administration has not scheduled an active roll call session today.');
       return;
@@ -395,14 +429,55 @@ export const AttendanceScannerScreen: React.FC = () => {
       );
       return;
     }
-    if (!locationStatus?.is_inside || gpsLatitude === null || gpsLongitude === null) {
+    if (gpsState !== 'INSIDE_PERIMETER' || gpsLatitude === null || gpsLongitude === null) {
       Alert.alert(
-        'Outside Hostel Boundary',
-        'You must be physically present inside the 4-point hostel perimeter boundary to mark attendance.'
+        'Location Not Verified',
+        'You must be inside the 4-point hostel perimeter boundary with valid GPS to mark attendance.'
       );
       return;
     }
-    await submitAttendancePayload();
+
+    submittingRef.current = true;
+    setSubmitting(true);
+    try {
+      const res = await mainApi.post('/attendance/mark', {
+        session_id: activeSession.id,
+        hostel_id: hostelId,
+        latitude: gpsLatitude,
+        longitude: gpsLongitude,
+        accuracy: gpsAccuracy || 15.0,
+        face_image: verifiedSelfieDataUri,
+        capture_source: 'live_camera',
+        captured_at: verifiedAtIso,
+        face_verified: true,
+      });
+
+      setAlreadyMarkedRecord({
+        status: res.data.status,
+        attendance_date: res.data.attendance_date,
+        marked_at_ist: new Date().toLocaleTimeString(),
+      });
+
+      Alert.alert(
+        'Attendance Verified & Marked! 🎉',
+        `Student: ${user?.full_name || 'Enrolled Student'}\nStatus: ${res.data.status.toUpperCase()}\nDate: ${res.data.attendance_date}\nHostel: ${hostelId}`,
+        [
+          {
+            text: 'View Roll Call History',
+            onPress: () => navigation.replace('AttendanceHistory', {}),
+          },
+        ]
+      );
+    } catch (e: any) {
+      const detail = e.response?.data?.detail || 'Failed to mark attendance.';
+      if (e.response?.data?.code === 'ALREADY_MARKED' && e.response?.data?.existing_record) {
+        setAlreadyMarkedRecord(e.response.data.existing_record);
+      }
+      Alert.alert('Attendance Verification Failed', detail);
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -446,7 +521,7 @@ export const AttendanceScannerScreen: React.FC = () => {
           </View>
           <Text style={styles.windowNotice}>
             {isWindowOpen
-              ? 'Roll call window is currently open. Submit your face scan and GPS check now.'
+              ? 'Roll call window is currently open. Complete live face verification and GPS check.'
               : `Roll call window is currently closed. Attendance can only be recorded between ${sessionStartTime} and ${sessionEndTime}.`}
           </Text>
         </Card>
@@ -481,15 +556,6 @@ export const AttendanceScannerScreen: React.FC = () => {
             </Text>
           </View>
 
-          {gpsLatitude !== null &&
-            gpsLongitude !== null &&
-            Math.abs(gpsLatitude - 37.422) < 0.01 &&
-            Math.abs(gpsLongitude - -122.084) < 0.01 && (
-              <Text style={styles.errorBannerText}>
-                ⚠️ Android Emulator default mock GPS (37.42200, -122.08400) detected. Set Emulator Location to 26.45916, 82.49138 or test on a physical device.
-              </Text>
-            )}
-
           <View style={styles.simRow}>
             <TouchableOpacity style={styles.simBtn} onPress={fetchLiveGPS} disabled={locVerifying}>
               <Text style={styles.simBtnText}>
@@ -499,281 +565,151 @@ export const AttendanceScannerScreen: React.FC = () => {
           </View>
         </Card>
 
-        {/* 3. LIVE FACE SELFIE CAPTURE CARD */}
+        {/* 3. AUTOMATIC LIVE FRONT-CAMERA FACE VERIFICATION */}
         <Card style={styles.faceCard}>
           <View style={styles.faceHeader}>
             <Text style={[styles.faceTitle, { flex: 1, marginRight: 8 }]}>Live Face Verification</Text>
-            {faceVerifying ? (
-              <ActivityIndicator size="small" color={colors.primary} />
-            ) : (
+            <View style={{ flexShrink: 0 }}>
               <Badge
-                label={faceVerified ? 'Face Verified ✓' : capturedSelfie ? 'Verification Failed' : 'Camera Required'}
-                variant={faceVerified ? 'success' : capturedSelfie ? 'danger' : 'info'}
+                label={
+                  alreadyMarkedRecord
+                    ? 'Recorded'
+                    : faceVerified
+                    ? `Verified${matchPercent ? ` (${matchPercent}%)` : ''}`
+                    : hasPermission
+                    ? 'Live Camera'
+                    : 'Permission Needed'
+                }
+                variant={faceVerified || alreadyMarkedRecord ? 'success' : permissionDenied ? 'danger' : 'info'}
               />
-            )}
-          </View>
-          <Text style={styles.faceNotice}>
-            Align only your face inside the circle. Your live selfie is verified against your 6 registered reference photos BEFORE attendance can be marked.
-          </Text>
-
-          {faceVerifyMessage ? (
-            <Text style={faceVerified ? styles.successBannerText : styles.errorBannerText}>
-              {faceVerified ? `✓ ${faceVerifyMessage}` : `⚠️ ${faceVerifyMessage}`}
-            </Text>
-          ) : null}
-
-          <View style={styles.faceFrameContainer}>
-            <View style={styles.faceFrame}>
-              {capturedSelfie ? (
-                <Image source={{ uri: capturedSelfie }} style={styles.facePreview} />
-              ) : (
-                <View style={[styles.facePreview, { justifyContent: 'center', alignItems: 'center', backgroundColor: '#0F172A' }]}>
-                  <Text style={{ fontSize: 36 }}>🤳</Text>
-                  <Text style={{ color: '#94A3B8', fontSize: 11, marginTop: 4 }}>No live selfie yet</Text>
-                </View>
-              )}
-              <View style={styles.faceGuideRing} />
             </View>
           </View>
 
-          <TouchableOpacity style={styles.retakeBtn} onPress={handleCaptureNewSelfie}>
-            <Text style={styles.retakeBtnText}>
-              {capturedSelfie ? '📷 Retake Fresh Live Selfie' : '📷 Snap Fresh Live Selfie'}
-            </Text>
-          </TouchableOpacity>
+          {!hasPermission ? (
+            <View style={styles.permBox}>
+              <Text style={styles.permTitle}>Camera Permission Required</Text>
+              <Text style={styles.permDesc}>
+                Front-camera access is required for automatic live face verification.
+              </Text>
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+                <Button title="Grant Permission" onPress={initCameraPermission} style={{ flex: 1 }} />
+                <Button title="Open Settings" variant="outline" onPress={() => Linking.openSettings()} style={{ flex: 1 }} />
+              </View>
+            </View>
+          ) : !frontDevice ? (
+            <View style={styles.permBox}>
+              <Text style={styles.permTitle}>Front Camera Unavailable</Text>
+              <Text style={styles.permDesc}>
+                No front-facing camera device was detected on this device.
+              </Text>
+            </View>
+          ) : cameraError ? (
+            <View style={styles.permBox}>
+              <Text style={styles.permTitle}>Camera Error</Text>
+              <Text style={styles.permDesc}>{cameraError}</Text>
+              <Button title="Retry Camera" onPress={() => setCameraError(null)} style={{ marginTop: 10 }} />
+            </View>
+          ) : faceVerified ? (
+            <View style={styles.verifiedSuccessBox}>
+              <Text style={styles.verifiedSuccessIcon}>✅</Text>
+              <Text style={styles.verifiedSuccessTitle}>Face Verified Successfully</Text>
+              <Text style={styles.verifiedSuccessSub}>{faceGuidance}</Text>
+            </View>
+          ) : (
+            <View style={styles.cameraSection}>
+              <View style={styles.cameraCircleWrap}>
+                <Camera
+                  ref={cameraRef}
+                  style={styles.cameraView}
+                  device={frontDevice}
+                  isActive={isCameraActive}
+                  outputs={[photoOutput]}
+                  onPreviewStarted={() => {
+                    setCameraReady(true);
+                    setFacePhase('Camera Ready');
+                  }}
+                  onError={(err) => setCameraError(err.message || 'Camera initialization failed.')}
+                />
+                <View style={styles.cameraOverlayRing} pointerEvents="none" />
+              </View>
+
+              <View style={styles.liveStatusBox}>
+                {!faceVerified && isCameraActive && (
+                  <ActivityIndicator size="small" color={colors.primary} style={{ marginRight: 8 }} />
+                )}
+                <Text style={styles.liveStatusTitle}>{facePhase}</Text>
+              </View>
+              <Text style={styles.guidanceText}>{faceGuidance}</Text>
+            </View>
+          )}
         </Card>
 
-        {/* 4. SUBMIT ATTENDANCE BUTTON */}
-        <View style={styles.actionContainer}>
-          <Button
-            title={
-              alreadyMarkedRecord
-                ? 'Attendance Already Recorded ✓'
-                : submitting
-                ? 'Verifying Face & Geofence...'
-                : 'Verify Face & Mark Attendance'
-            }
-            onPress={handleMarkAttendance}
-            loading={submitting}
-            disabled={submitting || Boolean(alreadyMarkedRecord)}
-            style={styles.submitBtn}
-          />
-
-          {!isWindowOpen ? (
-            <Text style={styles.errorBannerText}>
-              ⚠️ Attendance disabled: Roll call window is closed. Attendance allowed only between {sessionStartTime} and {sessionEndTime}.
-            </Text>
-          ) : !locationStatus?.is_inside ? (
-            <Text style={styles.errorBannerText}>
-              ⚠️ Attendance disabled: You must be physically inside the hostel boundary perimeter.
-            </Text>
-          ) : (
-            <Text style={styles.successBannerText}>
-              ✓ Time window active & GPS confirmed inside hostel. Ready to mark roll call.
-            </Text>
-          )}
-        </View>
+        {/* 4. VERIFY & MARK ATTENDANCE BUTTON — SHOWN ONLY AFTER FACE VERIFICATION */}
+        {faceVerified && !alreadyMarkedRecord && (
+          <View style={styles.actionContainer}>
+            <Button
+              title={submitting ? 'Submitting Attendance...' : '✓ Verify & Mark Attendance'}
+              onPress={handleMarkAttendance}
+              loading={submitting}
+              disabled={submitting}
+              style={styles.submitBtn}
+            />
+            {gpsState !== 'INSIDE_PERIMETER' ? (
+              <Text style={styles.errorBannerText}>
+                ⚠️ Waiting for GPS confirmation inside hostel perimeter before marking attendance.
+              </Text>
+            ) : !isWindowOpen ? (
+              <Text style={styles.errorBannerText}>
+                ⚠️ Roll call window is currently closed ({sessionStartTime} – {sessionEndTime}).
+              </Text>
+            ) : (
+              <Text style={styles.successBannerText}>
+                ✓ Face verified & GPS inside hostel. Tap above to mark attendance!
+              </Text>
+            )}
+          </View>
+        )}
       </ScrollView>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  content: {
-    paddingBottom: 32,
-    paddingTop: 8,
-  },
-  windowCard: {
-    backgroundColor: '#0F172A',
-    borderColor: '#334155',
-    borderWidth: 1,
-  },
-  windowHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 6,
-  },
-  windowLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#94A3B8',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  windowHours: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#38BDF8',
-    marginTop: 2,
-  },
-  windowNotice: {
-    fontSize: 12,
-    color: '#CBD5E1',
-    lineHeight: 16,
-    marginTop: 4,
-  },
-  locCard: {
-    backgroundColor: colors.surface,
-    marginTop: 10,
-  },
-  locHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  locTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  locFeedback: {
-    fontSize: 13,
-    color: colors.textSecondary,
-    lineHeight: 18,
-    marginBottom: 8,
-  },
-  gpsTelemetry: {
-    backgroundColor: colors.surfaceSubtle,
-    padding: 8,
-    borderRadius: 8,
-    marginBottom: 8,
-  },
-  telemetryText: {
-    fontSize: 11,
-    fontFamily: 'Courier',
-    color: colors.textSecondary,
-  },
-  simRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 4,
-  },
-  simLabel: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: colors.textMuted,
-    marginRight: 6,
-  },
-  simBtn: {
-    backgroundColor: colors.surfaceSubtle,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-    marginRight: 6,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  simBtnText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: colors.primary,
-  },
-  faceCard: {
-    backgroundColor: colors.surface,
-    marginTop: 10,
-  },
-  faceHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  faceTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  enrolledBadge: {
-    backgroundColor: '#EFF6FF',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 12,
-  },
-  enrolledBadgeText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: colors.primary,
-  },
-  faceNotice: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    lineHeight: 16,
-    marginBottom: 14,
-  },
-  faceFrameContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginVertical: 10,
-  },
-  faceFrame: {
-    width: 170,
-    height: 170,
-    borderRadius: 85,
-    overflow: 'hidden',
-    borderWidth: 4,
-    borderColor: '#38BDF8',
-    backgroundColor: '#0F172A',
-    position: 'relative',
-    elevation: 6,
-  },
-  facePreview: {
-    width: '100%',
-    height: '100%',
-    resizeMode: 'cover',
-  },
-  faceGuideRing: {
-    position: 'absolute',
-    top: 15,
-    left: 15,
-    right: 15,
-    bottom: 15,
-    borderRadius: 70,
-    borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.4)',
-    borderStyle: 'dashed',
-  },
-  retakeBtn: {
-    alignSelf: 'center',
-    backgroundColor: colors.surfaceSubtle,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: colors.borderDark,
-    marginTop: 8,
-  },
-  retakeBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  actionContainer: {
-    paddingHorizontal: 16,
-    marginTop: 16,
-  },
-  submitBtn: {
-    marginTop: 4,
-  },
-  errorBannerText: {
-    fontSize: 12,
-    color: colors.error,
-    marginTop: 10,
-    textAlign: 'center',
-    lineHeight: 16,
-    fontWeight: '600',
-  },
-  successBannerText: {
-    fontSize: 12,
-    color: '#15803D',
-    marginTop: 10,
-    textAlign: 'center',
-    lineHeight: 16,
-    fontWeight: '600',
-  },
+  container: { flex: 1, backgroundColor: colors.background },
+  content: { paddingBottom: 32, paddingTop: 8 },
+  windowCard: { backgroundColor: '#0F172A', borderColor: '#334155', borderWidth: 1 },
+  windowHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
+  windowLabel: { fontSize: 12, fontWeight: '700', color: '#94A3B8', textTransform: 'uppercase', letterSpacing: 0.5 },
+  windowHours: { fontSize: 18, fontWeight: '800', color: '#38BDF8', marginTop: 2 },
+  windowNotice: { fontSize: 12, color: '#CBD5E1', lineHeight: 16, marginTop: 4 },
+  locCard: { backgroundColor: colors.surface, marginTop: 10 },
+  locHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
+  locTitle: { fontSize: 15, fontWeight: '700', color: colors.textPrimary },
+  locFeedback: { fontSize: 13, color: colors.textSecondary, lineHeight: 18, marginBottom: 8 },
+  gpsTelemetry: { backgroundColor: colors.surfaceSubtle, padding: 8, borderRadius: 8, marginBottom: 8 },
+  telemetryText: { fontSize: 11, color: colors.textMuted, fontFamily: 'monospace' },
+  simRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  simBtn: { backgroundColor: colors.surfaceSubtle, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, borderWidth: 1, borderColor: colors.border },
+  simBtnText: { fontSize: 11, color: colors.primary, fontWeight: '700' },
+  faceCard: { backgroundColor: colors.surface, marginTop: 10, alignItems: 'stretch' },
+  faceHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
+  faceTitle: { fontSize: 15, fontWeight: '700', color: colors.textPrimary },
+  cameraSection: { alignItems: 'center', paddingVertical: 8 },
+  cameraCircleWrap: { width: 220, height: 220, borderRadius: 110, overflow: 'hidden', backgroundColor: '#0F172A', position: 'relative', borderWidth: 3, borderColor: colors.primary },
+  cameraView: { width: '100%', height: '100%' },
+  cameraOverlayRing: { position: 'absolute', top: 10, left: 10, right: 10, bottom: 10, borderRadius: 100, borderWidth: 2, borderColor: 'rgba(56, 189, 248, 0.75)', borderStyle: 'dashed' },
+  liveStatusBox: { flexDirection: 'row', alignItems: 'center', marginTop: 12, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 20, backgroundColor: colors.surfaceSubtle },
+  liveStatusTitle: { fontSize: 13, fontWeight: '700', color: colors.navy },
+  guidanceText: { fontSize: 12, color: colors.textSecondary, textAlign: 'center', marginTop: 6, paddingHorizontal: 12, lineHeight: 17 },
+  verifiedSuccessBox: { alignItems: 'center', paddingVertical: 20, backgroundColor: colors.successSoft, borderRadius: 14, borderWidth: 1, borderColor: colors.success },
+  verifiedSuccessIcon: { fontSize: 36, marginBottom: 6 },
+  verifiedSuccessTitle: { fontSize: 16, fontWeight: '800', color: colors.success },
+  verifiedSuccessSub: { fontSize: 12, color: colors.textSecondary, marginTop: 4, textAlign: 'center', paddingHorizontal: 12 },
+  permBox: { padding: 16, backgroundColor: colors.surfaceSubtle, borderRadius: 12, alignItems: 'center' },
+  permTitle: { fontSize: 14, fontWeight: '700', color: colors.error },
+  permDesc: { fontSize: 12, color: colors.textSecondary, textAlign: 'center', marginTop: 4 },
+  actionContainer: { paddingHorizontal: 16, marginTop: 12 },
+  submitBtn: { backgroundColor: colors.primary },
+  errorBannerText: { fontSize: 12, color: colors.error, textAlign: 'center', marginTop: 8, fontWeight: '600' },
+  successBannerText: { fontSize: 12, color: colors.success, textAlign: 'center', marginTop: 8, fontWeight: '600' },
 });
