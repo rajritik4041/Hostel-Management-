@@ -175,21 +175,39 @@ async def test_face_verification_quality_replay_and_match():
     ok, _, msg = await verify_live_selfie_against_references(blank_uri, [ref_uri], capture_source="live_camera")
     assert not ok
 
-    # 3. Exact replay rejected
-    ok, _, msg = await verify_live_selfie_against_references(ref_uri, [ref_uri], capture_source="live_camera")
+    # 3. Non-human / wall image rejected by OpenCV face detector (when CascadeClassifier is available)
+    live_uri = f"data:image/jpeg;base64,{_make_face_b64(seed_offset=8)}"
+    from backend.app.utils.face_verify import _FACE_CASCADE
+    if _FACE_CASCADE is not None:
+        ok, _, msg = await verify_live_selfie_against_references(
+            live_uri,
+            [ref_uri],
+            capture_source="live_camera",
+            require_face_detection=True,
+        )
+        assert not ok
+        assert "face detected" in msg.lower()
+
+    # 4. Exact replay rejected
+    ok, _, msg = await verify_live_selfie_against_references(
+        ref_uri,
+        [ref_uri],
+        capture_source="live_camera",
+        require_face_detection=False,
+    )
     assert not ok
     assert "Replay" in msg
 
-    # 4. Genuine slightly different lighting/angle live selfie accepted
-    live_uri = f"data:image/jpeg;base64,{_make_face_b64(seed_offset=8)}"
+    # 5. Genuine slightly different lighting/angle live selfie accepted
     ok, score, msg = await verify_live_selfie_against_references(
         live_uri,
         [ref_uri],
         captured_at=datetime.utcnow(),
         capture_source="live_camera",
+        require_face_detection=False,
     )
     assert ok, msg
-    assert score >= 0.40
+    assert score >= 0.58
 
 
 @pytest.mark.asyncio

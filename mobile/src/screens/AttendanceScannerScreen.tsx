@@ -58,9 +58,12 @@ export const AttendanceScannerScreen: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [locationStatus, setLocationStatus] = useState<any>(null);
 
-  // Live Face Capture State (no stock/default placeholder allowed)
+  // Live Face Capture & Pre-Verification State (no stock/default placeholder allowed)
   const [capturedSelfie, setCapturedSelfie] = useState<string | null>(null);
   const [capturedAt, setCapturedAt] = useState<string | null>(null);
+  const [faceVerifying, setFaceVerifying] = useState(false);
+  const [faceVerified, setFaceVerified] = useState(false);
+  const [faceVerifyMessage, setFaceVerifyMessage] = useState<string>('');
   const [faceAngleStatus, setFaceAngleStatus] = useState<'Ready' | 'Captured' | 'Verifying'>('Ready');
 
   useEffect(() => {
@@ -223,6 +226,31 @@ export const AttendanceScannerScreen: React.FC = () => {
     }
   };
 
+  const verifyFaceOnServer = async (imageDataUri: string, capIso: string) => {
+    setFaceVerifying(true);
+    setFaceVerified(false);
+    setFaceVerifyMessage('Checking face against your 6 registered reference photos...');
+    setFaceAngleStatus('Verifying');
+    try {
+      const res = await mainApi.post('/attendance/verify-face', {
+        face_image: imageDataUri,
+        capture_source: 'live_camera',
+        captured_at: capIso,
+      });
+      setFaceVerified(true);
+      setFaceVerifyMessage(res.data?.message || 'Face verified!');
+      setFaceAngleStatus('Captured');
+    } catch (e: any) {
+      const detail = e.response?.data?.detail || 'Face verification failed. Please retake a clear single-face selfie.';
+      setFaceVerified(false);
+      setFaceVerifyMessage(detail);
+      setFaceAngleStatus('Ready');
+      Alert.alert('Face Verification Failed', detail);
+    } finally {
+      setFaceVerifying(false);
+    }
+  };
+
   const handleCaptureNewSelfie = async () => {
     try {
       if (Platform.OS === 'android') {
@@ -256,15 +284,25 @@ export const AttendanceScannerScreen: React.FC = () => {
         Alert.alert('Capture Error', 'Could not read live selfie image. Please try again.');
         return;
       }
-      setCapturedSelfie(`data:image/jpeg;base64,${asset.base64}`);
-      setCapturedAt(new Date().toISOString());
-      setFaceAngleStatus('Captured');
+      const dataUri = `data:image/jpeg;base64,${asset.base64}`;
+      const nowIso = new Date().toISOString();
+      setCapturedSelfie(dataUri);
+      setCapturedAt(nowIso);
+      await verifyFaceOnServer(dataUri, nowIso);
     } catch (e: any) {
       Alert.alert('Camera Error', e?.message || 'Failed to open front camera.');
     }
   };
 
   const handleMarkAttendance = async () => {
+    if (!capturedSelfie || !faceVerified) {
+      Alert.alert(
+        'Face Verification Required',
+        faceVerifyMessage || 'Please snap a fresh single-face selfie and pass face verification before marking attendance.'
+      );
+      return;
+    }
+
     if (!activeSession) {
       Alert.alert('No Session Active', 'Hostel administration has not scheduled an active roll call session today.');
       return;
@@ -411,16 +449,25 @@ export const AttendanceScannerScreen: React.FC = () => {
         {/* 3. LIVE FACE SELFIE CAPTURE CARD */}
         <Card style={styles.faceCard}>
           <View style={styles.faceHeader}>
-            <Text style={styles.faceTitle}>Live Face Verification</Text>
-            <View style={styles.enrolledBadge}>
-              <Text style={styles.enrolledBadgeText}>
-                {capturedSelfie ? 'Live Selfie Ready ✓' : 'Camera Required'}
-              </Text>
-            </View>
+            <Text style={[styles.faceTitle, { flex: 1, marginRight: 8 }]}>Live Face Verification</Text>
+            {faceVerifying ? (
+              <ActivityIndicator size="small" color={colors.primary} />
+            ) : (
+              <Badge
+                label={faceVerified ? 'Face Verified ✓' : capturedSelfie ? 'Verification Failed' : 'Camera Required'}
+                variant={faceVerified ? 'success' : capturedSelfie ? 'danger' : 'info'}
+              />
+            )}
           </View>
           <Text style={styles.faceNotice}>
-            Align your face inside the circle. Your live front-camera selfie will be compared against your 6 registered reference photos.
+            Align only your face inside the circle. Your live selfie is verified against your 6 registered reference photos BEFORE attendance can be marked.
           </Text>
+
+          {faceVerifyMessage ? (
+            <Text style={faceVerified ? styles.successBannerText : styles.errorBannerText}>
+              {faceVerified ? `✓ ${faceVerifyMessage}` : `⚠️ ${faceVerifyMessage}`}
+            </Text>
+          ) : null}
 
           <View style={styles.faceFrameContainer}>
             <View style={styles.faceFrame}>

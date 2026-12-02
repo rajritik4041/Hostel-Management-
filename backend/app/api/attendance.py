@@ -3,6 +3,7 @@ import secrets
 from typing import List, Optional, Dict, Any
 from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Depends, HTTPException, status, Query, Response
+from pydantic import BaseModel
 from bson import ObjectId
 
 from backend.app.core.config import settings
@@ -471,8 +472,51 @@ async def generate_attendance_qr(
     )
 
 # ==========================================
-# 10.4 MARK ATTENDANCE
+# 10.4 FACE PRE-VERIFICATION & MARK ATTENDANCE
 # ==========================================
+
+class VerifyFaceRequest(BaseModel):
+    face_image: str
+    capture_source: Optional[str] = "live_camera"
+    captured_at: Optional[datetime] = None
+
+
+@router.post("/verify-face")
+async def verify_student_face_endpoint(
+    payload: VerifyFaceRequest,
+    current_user: dict = Depends(get_current_user)
+):
+    """
+    Verify live front-camera selfie against ONLY the logged-in student's 6 registered photos
+    BEFORE attendance is marked.
+    """
+    db = get_database()
+    student_id = str(current_user["id"])
+
+    user_doc = await db.users.find_one({"_id": ObjectId(student_id)})
+    face_refs = user_doc.get("face_reference_photos", []) if user_doc else []
+    if not face_refs:
+        enrollment = await db.student_face_enrollments.find_one({"student_id": student_id})
+        if enrollment:
+            face_refs = [p.get("secure_url") for p in enrollment.get("photos", [])] or enrollment.get("reference_photos", [])
+
+    from backend.app.utils.face_verify import verify_live_selfie_against_references
+    verified, face_score, verify_msg = await verify_live_selfie_against_references(
+        live_selfie=payload.face_image,
+        reference_urls=face_refs,
+        captured_at=payload.captured_at,
+        capture_source=payload.capture_source,
+    )
+    if not verified:
+        raise HTTPException(status_code=403, detail=verify_msg)
+
+    return {
+        "verified": True,
+        "match_score": face_score,
+        "match_percent": int(face_score * 100),
+        "message": verify_msg,
+    }
+
 
 @router.post("/mark", response_model=AttendanceRecordResponse)
 async def mark_student_attendance(
@@ -512,35 +556,7 @@ async def mark_student_attendance(
         if datetime.utcnow() > token_doc["expires_at"]:
             raise HTTPException(status_code=400, detail="This QR code has expired.")
 
-    # 4. Check duplicate attendance
-    existing_record = await db.attendance_records.find_one({
-        "student_id": student_id,
-        "session_id": payload.session_id
-    })
-    if existing_record:
-        raise HTTPException(status_code=409, detail="Attendance has already been marked for this session.")
-        
-    # 5. Check Geofence (4-Point Polygon Boundary)
-    loc_verify = await verify_student_location(
-        VerifyLocationRequest(
-            hostel_id=payload.hostel_id,
-            latitude=payload.latitude,
-            longitude=payload.longitude,
-            accuracy=payload.accuracy,
-            timestamp=payload.location_timestamp
-        ),
-        current_user=current_user
-    )
-    
-    if not loc_verify.is_inside:
-        raise HTTPException(status_code=403, detail=f"Location verification failed: {loc_verify.message}")
-        
-    # Determine status (present or late) using IST and overnight awareness
-    attendance_status = "present"
-    if session.get("late_time") and start_time and is_time_late(current_time_str, start_time, session["late_time"]):
-        attendance_status = "late"
-
-    # 6. Face Verification with Registered Reference Photos (with Manual Fallback support)
+    # 4. Face Verification FIRST (before duplicate check) so wrong/multi-face selfies are always caught
     user_doc = await db.users.find_one({"_id": ObjectId(student_id)})
     face_refs = user_doc.get("face_reference_photos", []) if user_doc else []
     if not face_refs:
@@ -565,9 +581,37 @@ async def mark_student_attendance(
             raise HTTPException(status_code=403, detail=verify_msg)
         verification_method = "face_geofence"
         verification_status = "verified"
-        liveness_method = "fresh_front_camera_quality_and_anti_replay"
+        liveness_method = "opencv_face_detection_and_1to1_match"
 
+    # 5. Check duplicate attendance for this session & date
     local_date_str = session.get("date") or ist_now.strftime("%Y-%m-%d")
+    existing_record = await db.attendance_records.find_one({
+        "student_id": student_id,
+        "session_id": payload.session_id,
+        "attendance_date": local_date_str,
+    })
+    if existing_record:
+        raise HTTPException(status_code=409, detail="Attendance has already been marked for today's session.")
+        
+    # 6. Check Geofence (4-Point Polygon Boundary)
+    loc_verify = await verify_student_location(
+        VerifyLocationRequest(
+            hostel_id=payload.hostel_id,
+            latitude=payload.latitude,
+            longitude=payload.longitude,
+            accuracy=payload.accuracy,
+            timestamp=payload.location_timestamp
+        ),
+        current_user=current_user
+    )
+    
+    if not loc_verify.is_inside:
+        raise HTTPException(status_code=403, detail=f"Location verification failed: {loc_verify.message}")
+        
+    # Determine status (present or late) using IST and overnight awareness
+    attendance_status = "present"
+    if session.get("late_time") and start_time and is_time_late(current_time_str, start_time, session["late_time"]):
+        attendance_status = "late"
 
     record_doc = {
         "student_id": student_id,

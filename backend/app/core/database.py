@@ -67,7 +67,7 @@ async def init_db_indexes():
         # Attendance Sessions & Records
         await db.attendance_sessions.create_index([("hostel_id", 1), ("date", 1)])
         await db.attendance_records.create_index(
-            [("student_id", 1), ("session_id", 1)],
+            [("student_id", 1), ("session_id", 1), ("attendance_date", 1)],
             unique=True
         )
         await db.attendance_records.create_index([("hostel_id", 1), ("attendance_date", 1)])

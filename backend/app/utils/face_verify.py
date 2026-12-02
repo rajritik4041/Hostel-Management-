@@ -1,14 +1,23 @@
 import base64
 import hashlib
-import io
-import math
 from datetime import datetime, timezone
 from typing import List, Optional, Tuple
+import cv2
 import httpx
-from PIL import Image, ImageStat
+import numpy as np
 
 
 BLOCKED_STOCK_DOMAINS = ("unsplash.com", "picsum.photos", "placeholder.com")
+FACE_MATCH_THRESHOLD = 0.58
+
+_CASCADE_CLS = getattr(cv2, "CascadeClassifier", None) or getattr(getattr(cv2, "objdetect", None), "CascadeClassifier", None)
+_HAAR_DIR = getattr(getattr(cv2, "data", None), "haarcascades", None)
+_FACE_CASCADE = (
+    _CASCADE_CLS(_HAAR_DIR + "haarcascade_frontalface_default.xml")
+    if (_CASCADE_CLS is not None and _HAAR_DIR)
+    else None
+)
+_CLAHE = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
 
 
 def _is_stock_url(val: str) -> bool:
@@ -25,44 +34,100 @@ async def _load_image_bytes(source: str) -> Optional[bytes]:
         return base64.b64decode(b64)
     if s.startswith("http://") or s.startswith("https://"):
         try:
-            async with httpx.AsyncClient(timeout=8.0) as client:
+            async with httpx.AsyncClient(timeout=10.0) as client:
                 resp = await client.get(s)
                 if resp.status_code == 200 and len(resp.content) > 200:
                     return resp.content
         except Exception:
             return None
         return None
-    # Raw base64
     try:
         return base64.b64decode(s)
     except Exception:
         return None
 
 
-def _center_face_vector(img: Image.Image) -> List[float]:
-    w, h = img.size
-    left = int(w * 0.2)
-    top = int(h * 0.15)
-    right = int(w * 0.8)
-    bottom = int(h * 0.85)
-    cropped = img.crop((left, top, max(left + 1, right), max(top + 1, bottom))).convert("L").resize((32, 32))
-    pixels = list(cropped.getdata())
-    mean = sum(pixels) / len(pixels)
-    centered = [p - mean for p in pixels]
-    norm = math.sqrt(sum(v * v for v in centered)) or 1.0
-    return [v / norm for v in centered]
+def _decode_bgr(img_bytes: bytes) -> Optional[np.ndarray]:
+    arr = np.frombuffer(img_bytes, dtype=np.uint8)
+    img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+    return img
 
 
-def _hist_vector(img: Image.Image) -> List[float]:
-    gray = img.convert("L").resize((64, 64))
-    hist = gray.histogram()  # 256 bins
-    bins = [sum(hist[i * 16 : (i + 1) * 16]) for i in range(16)]
-    norm = math.sqrt(sum(b * b for b in bins)) or 1.0
-    return [b / norm for b in bins]
+def detect_faces_in_image(bgr_img: np.ndarray) -> List[Tuple[int, int, int, int]]:
+    if _FACE_CASCADE is None:
+        return []
+    gray = cv2.cvtColor(bgr_img, cv2.COLOR_BGR2GRAY)
+    gray = cv2.equalizeHist(gray)
+    faces = _FACE_CASCADE.detectMultiScale(
+        gray,
+        scaleFactor=1.1,
+        minNeighbors=5,
+        minSize=(50, 50),
+    )
+    if len(faces) == 0:
+        return []
+    return [(int(x), int(y), int(w), int(h)) for (x, y, w, h) in faces]
 
 
-def _cosine(a: List[float], b: List[float]) -> float:
-    return sum(x * y for x, y in zip(a, b))
+def _extract_aligned_face(bgr_img: np.ndarray, box: Optional[Tuple[int, int, int, int]] = None) -> np.ndarray:
+    h_img, w_img = bgr_img.shape[:2]
+    if box is not None:
+        x, y, w, h = box
+        pad_x = int(w * 0.08)
+        pad_y = int(h * 0.08)
+        x1 = max(0, x - pad_x)
+        y1 = max(0, y - pad_y)
+        x2 = min(w_img, x + w + pad_x)
+        y2 = min(h_img, y + h + pad_y)
+        crop = bgr_img[y1:y2, x1:x2]
+    else:
+        # Center crop fallback for angled reference photos (left/right/up/down)
+        crop = bgr_img[int(h_img * 0.15):int(h_img * 0.85), int(w_img * 0.2):int(w_img * 0.8)]
+    gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
+    resized = cv2.resize(gray, (64, 64), interpolation=cv2.INTER_AREA)
+    return _CLAHE.apply(resized)
+
+
+def _cosine_nonneg(a: np.ndarray, b: np.ndarray) -> float:
+    na = float(np.linalg.norm(a))
+    nb = float(np.linalg.norm(b))
+    if na == 0.0 or nb == 0.0:
+        return 0.0
+    sim = float(np.dot(a, b) / (na * nb))
+    return max(0.0, min(1.0, sim))
+
+
+def _compare_face_crops(face_a: np.ndarray, face_b: np.ndarray) -> float:
+    # 1. Zero-mean structural pixel similarity
+    va = face_a.astype(np.float32).flatten()
+    vb = face_b.astype(np.float32).flatten()
+    va -= va.mean()
+    vb -= vb.mean()
+    struct_sim = _cosine_nonneg(va, vb)
+
+    # 2. Sobel edge-gradient similarity (facial contours: eyes, nose, mouth)
+    ga_x = cv2.Sobel(face_a, cv2.CV_32F, 1, 0, ksize=3)
+    ga_y = cv2.Sobel(face_a, cv2.CV_32F, 0, 1, ksize=3)
+    gb_x = cv2.Sobel(face_b, cv2.CV_32F, 1, 0, ksize=3)
+    gb_y = cv2.Sobel(face_b, cv2.CV_32F, 0, 1, ksize=3)
+    mag_a = cv2.magnitude(ga_x, ga_y).flatten()
+    mag_b = cv2.magnitude(gb_x, gb_y).flatten()
+    edge_sim = _cosine_nonneg(mag_a, mag_b)
+
+    # 3. 4x4 spatial grid intensity histogram similarity
+    hist_a = []
+    hist_b = []
+    for r in range(4):
+        for c in range(4):
+            cell_a = face_a[r * 16:(r + 1) * 16, c * 16:(c + 1) * 16]
+            cell_b = face_b[r * 16:(r + 1) * 16, c * 16:(c + 1) * 16]
+            ha = cv2.calcHist([cell_a], [0], None, [8], [0, 256]).flatten()
+            hb = cv2.calcHist([cell_b], [0], None, [8], [0, 256]).flatten()
+            hist_a.extend(ha)
+            hist_b.extend(hb)
+    grid_sim = _cosine_nonneg(np.array(hist_a, dtype=np.float32), np.array(hist_b, dtype=np.float32))
+
+    return round(0.40 * struct_sim + 0.40 * edge_sim + 0.20 * grid_sim, 3)
 
 
 async def verify_live_selfie_against_references(
@@ -70,10 +135,11 @@ async def verify_live_selfie_against_references(
     reference_urls: List[str],
     captured_at: Optional[datetime] = None,
     capture_source: Optional[str] = None,
+    require_face_detection: bool = True,
 ) -> Tuple[bool, float, str]:
     """
-    Validate live selfie quality, liveness metadata, anti-replay, and 1-to-1 similarity
-    against ONLY the logged-in student's registered reference photos.
+    Validate live selfie quality, single human face detection, anti-replay,
+    and 1-to-1 facial similarity against ONLY the logged-in student's registered photos.
     Returns (verified, best_score, message).
     """
     if not live_selfie or not live_selfie.strip():
@@ -88,40 +154,49 @@ async def verify_live_selfie_against_references(
     if captured_at is not None:
         now_utc = datetime.now(timezone.utc)
         cap_utc = captured_at if captured_at.tzinfo else captured_at.replace(tzinfo=timezone.utc)
-        age = (now_utc - cap_utc).total_seconds()
-        if age > 120:
-            return False, 0.0, "Captured selfie has expired (>120s old). Please snap a fresh live selfie."
+        if (now_utc - cap_utc).total_seconds() > 180:
+            return False, 0.0, "Captured selfie has expired (>3 min old). Please snap a fresh live selfie."
 
     valid_refs = [u for u in (reference_urls or []) if u and not _is_stock_url(u)]
     if not valid_refs:
-        return False, 0.0, "No valid registered face reference photos found for your account. Please enroll 6 face photos first."
+        return False, 0.0, "No registered face reference photos found for your account. Please enroll 6 face photos first."
 
     selfie_bytes = await _load_image_bytes(live_selfie)
     if not selfie_bytes:
         return False, 0.0, "Unable to decode live selfie image. Please retake the photo."
 
-    try:
-        selfie_img = Image.open(io.BytesIO(selfie_bytes)).convert("RGB")
-    except Exception:
+    selfie_bgr = _decode_bgr(selfie_bytes)
+    if selfie_bgr is None:
         return False, 0.0, "Invalid live selfie image format. Please retake using the camera."
 
-    w, h = selfie_img.size
+    h, w = selfie_bgr.shape[:2]
     if w < 100 or h < 100:
         return False, 0.0, f"Selfie resolution too low ({w}x{h}). Please retake in good lighting."
 
-    stat = ImageStat.Stat(selfie_img.convert("L"))
-    mean_luma = stat.mean[0]
-    std_luma = stat.stddev[0]
-    if mean_luma < 15 or mean_luma > 245:
+    gray = cv2.cvtColor(selfie_bgr, cv2.COLOR_BGR2GRAY)
+    mean_luma = float(gray.mean())
+    std_luma = float(gray.std())
+    if mean_luma < 18 or mean_luma > 242:
         return False, 0.0, "Camera frame too dark or overexposed. Ensure your face is clearly lit."
     if std_luma < 10.0:
-        return False, 0.0, "No face detail detected (blank or covered camera frame). Please uncover camera and look at the screen."
+        return False, 0.0, "No detail detected (covered or blank camera). Uncover camera and look at the screen."
+
+    selfie_box: Optional[Tuple[int, int, int, int]] = None
+    if require_face_detection and _FACE_CASCADE is not None:
+        faces = detect_faces_in_image(selfie_bgr)
+        if len(faces) == 0:
+            return False, 0.0, "No human face detected in live selfie. Look directly at the front camera."
+        if len(faces) > 1:
+            return False, 0.0, f"{len(faces)} faces detected in frame! Only one student is allowed in the attendance selfie."
+        selfie_box = faces[0]
+
+    selfie_face = _extract_aligned_face(selfie_bgr, selfie_box)
+    sharpness = float(cv2.Laplacian(selfie_face, cv2.CV_64F).var())
+    if sharpness < 12.0:
+        return False, 0.0, "Selfie is too blurry. Hold the phone steady and retake."
 
     selfie_hash = hashlib.sha256(selfie_bytes).hexdigest()
-    selfie_vec = _center_face_vector(selfie_img)
-    selfie_hist = _hist_vector(selfie_img)
-
-    best_score = -1.0
+    best_score = 0.0
     compared_count = 0
 
     for ref_url in valid_refs[:6]:
@@ -129,27 +204,28 @@ async def verify_live_selfie_against_references(
         if not ref_bytes:
             continue
         if hashlib.sha256(ref_bytes).hexdigest() == selfie_hash:
-            return False, 0.0, "Replay detected: Live selfie cannot be identical to a stored reference file. Snap a fresh photo."
-        try:
-            ref_img = Image.open(io.BytesIO(ref_bytes)).convert("RGB")
-        except Exception:
+            return False, 0.0, "Replay detected: Live selfie cannot be identical to a stored reference file."
+        ref_bgr = _decode_bgr(ref_bytes)
+        if ref_bgr is None:
             continue
 
+        ref_faces = detect_faces_in_image(ref_bgr) if require_face_detection else []
+        ref_box = max(ref_faces, key=lambda b: b[2] * b[3]) if ref_faces else None
+        ref_face = _extract_aligned_face(ref_bgr, ref_box)
+
         compared_count += 1
-        ncc = _cosine(selfie_vec, _center_face_vector(ref_img))
-        hcorr = _cosine(selfie_hist, _hist_vector(ref_img))
-        combined = max(0.0, min(1.0, 0.55 * ((ncc + 1.0) / 2.0) + 0.45 * hcorr))
-        if combined > best_score:
-            best_score = combined
+        score = _compare_face_crops(selfie_face, ref_face)
+        if score > best_score:
+            best_score = score
 
     if compared_count == 0:
-        return False, 0.0, "Could not retrieve your registered reference photos for comparison. Please re-enroll your 6 photos."
+        return False, 0.0, "Could not retrieve your registered reference photos for comparison. Please re-enroll."
 
-    if best_score < 0.40:
+    if best_score < FACE_MATCH_THRESHOLD:
         return (
             False,
-            round(best_score, 3),
-            f"Face verification failed (match score {best_score:.2f} < 0.40). Please align your face inside the guide ring in good lighting."
+            best_score,
+            f"Face mismatch! Live selfie does not match your registered photos (score {best_score:.2f} < {FACE_MATCH_THRESHOLD:.2f})."
         )
 
-    return True, round(best_score, 3), f"Face verified against {compared_count} registered reference(s) (score: {best_score:.2f})."
+    return True, best_score, f"Face verified against {compared_count} reference photo(s) (Match: {int(best_score * 100)}%)."
