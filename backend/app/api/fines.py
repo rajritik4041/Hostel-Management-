@@ -8,6 +8,7 @@ from backend.app.core.database import get_database
 from backend.app.core.security import get_current_user, require_roles, verify_hostel_access
 from backend.app.schemas.fine_payment import FineCreate, FineResponse
 from backend.app.utils.fine_accounting import normalize_fine_doc, build_student_fine_query
+from backend.app.utils.academic_catalog import build_student_academic_query
 
 router = APIRouter(prefix="/fines", tags=["Fines & Penalties"])
 
@@ -36,6 +37,9 @@ async def create_fine(
     doc = payload.model_dump()
     doc["student_name"] = student.get("full_name") or "Student"
     doc["registration_number"] = student.get("registration_number")
+    doc["course"] = student.get("course")
+    doc["department"] = student.get("department")
+    doc["academic_year"] = student.get("academic_year")
     doc["hostel_id"] = student.get("hostel_id") or payload.hostel_id
     doc["room_number"] = payload.room_number or student.get("room_number")
     doc["issued_by"] = current_user.get("full_name") or "Hostel Warden"
@@ -134,6 +138,9 @@ async def list_fines(
     room_number: Optional[str] = None,
     student_id: Optional[str] = None,
     status: Optional[str] = None,
+    course: Optional[str] = None,
+    department: Optional[str] = None,
+    academic_year: Optional[str] = None,
     current_user: dict = Depends(get_current_user)
 ):
     db = get_database()
@@ -150,6 +157,15 @@ async def list_fines(
             query["student_id"] = student_id
         if room_number:
             query["room_number"] = room_number
+        acad_q = build_student_academic_query(course=course, department=department, academic_year=academic_year)
+        if acad_q:
+            stu_filter = {"role": "student", "is_deleted": {"$ne": True}, **acad_q}
+            if "hostel_id" in query:
+                stu_filter["hostel_id"] = query["hostel_id"]
+            matching_ids = []
+            async for s in db.users.find(stu_filter):
+                matching_ids.append(str(s["_id"]))
+            query["student_id"] = {"$in": matching_ids}
         
     raw_fines = []
     async for f in db.fines.find(query).sort("issue_date", -1):

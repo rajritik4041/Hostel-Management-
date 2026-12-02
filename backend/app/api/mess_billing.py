@@ -14,10 +14,12 @@ from backend.app.core.security import (
 from backend.app.core.razorpay_client import create_razorpay_order, verify_payment_signature
 from backend.app.schemas.mess_billing import (
     DEFAULT_MEAL_PRICES,
+    WEEK_DAYS,
     MessInspectorAssignRequest,
     MessInspectorUpdateRequest,
     MessMealConfigUpsert,
     MessDailyMenuUpsert,
+    MessWeeklyScheduleUpsert,
     MessMealRecordUpsert,
     MessBulkParticipationRequest,
     MessLeaveCreateRequest,
@@ -42,12 +44,14 @@ from backend.app.utils.mess_billing_engine import (
     notify_hostel_role,
     get_hostel_default_prices,
     get_meal_prices_for_date,
+    resolve_menu_for_date,
     is_date_in_finalized_period,
     calculate_leave_deduction,
     calculate_student_bill_for_period,
     rows_to_csv_bytes,
     rows_to_pdf_bytes,
 )
+from backend.app.utils.academic_catalog import build_student_academic_query
 
 router = APIRouter(prefix="/mess-billing", tags=["Mess Management & Billing"])
 
@@ -298,9 +302,9 @@ async def get_inspector_dashboard(
         "role": "student", "hostel_id": target_hostel, "is_deleted": {"$ne": True}, "is_active": {"$ne": False}
     })
 
-    # Today's menu & prices
+    # Today's menu & prices (date override -> 7-day weekly schedule -> defaults)
     prices = await get_meal_prices_for_date(db, target_hostel, today)
-    today_menu = await db.mess_daily_menus.find_one({"hostel_id": target_hostel, "meal_date": today})
+    today_menu = await resolve_menu_for_date(db, target_hostel, today)
 
     # Today's participation & expected collection
     consumed_meals = 0
@@ -339,7 +343,7 @@ async def get_inspector_dashboard(
         "hostel_id": target_hostel,
         "today": today,
         "todays_total_meals": consumed_meals,
-        "todays_menu": _serialize(today_menu) if today_menu else None,
+        "todays_menu": today_menu,
         "todays_prices": prices,
         "total_active_students": total_students,
         "students_on_leave_today": len(on_leave_students),
@@ -442,7 +446,7 @@ async def get_student_my_mess(
 
     today = utcnow().strftime("%Y-%m-%d")
     prices = await get_meal_prices_for_date(db, hostel_id, today)
-    today_menu = await db.mess_daily_menus.find_one({"hostel_id": hostel_id, "meal_date": today})
+    today_menu = await resolve_menu_for_date(db, hostel_id, today)
 
     # Student ONLY sees approved/payable/paid bills (NEVER DRAFT, PENDING_APPROVAL, REJECTED)
     bills = []
@@ -484,7 +488,7 @@ async def get_student_my_mess(
         "hostel_id": hostel_id,
         "today": today,
         "todays_prices": prices,
-        "todays_menu": _serialize(today_menu) if today_menu else None,
+        "todays_menu": today_menu,
         "current_bill": current_bill,
         "previous_bills": previous_bills,
         "meal_history": meal_history,
@@ -630,6 +634,69 @@ async def upsert_daily_menu(
     return _serialize(saved)
 
 
+@router.get("/weekly-schedule")
+async def get_weekly_schedule(
+    hostel_id: Optional[str] = Query(None),
+    current_user: dict = Depends(get_current_user),
+):
+    db = get_database()
+    target_hostel = hostel_id or current_user.get("hostel_id")
+    if not target_hostel:
+        raise HTTPException(status_code=400, detail="hostel_id is required.")
+
+    doc = await db.mess_weekly_schedules.find_one({"hostel_id": target_hostel})
+    if doc:
+        return _serialize(doc)
+
+    # Return 7-day template with default prices if not yet configured
+    defaults = await get_hostel_default_prices(db, target_hostel)
+    return {
+        "id": "default-weekly",
+        "hostel_id": target_hostel,
+        "days": [
+            {
+                "day": d,
+                "meals": [
+                    {"meal_type": "breakfast", "meal_name": "Breakfast", "items": ["Poha", "Tea", "Bread"], "price": defaults["breakfast"], "timings": "07:30 - 09:30", "is_available": True, "is_active": True},
+                    {"meal_type": "lunch", "meal_name": "Lunch", "items": ["Rice", "Dal", "Roti", "Sabzi"], "price": defaults["lunch"], "timings": "12:30 - 14:30", "is_available": True, "is_active": True},
+                    {"meal_type": "dinner", "meal_name": "Dinner", "items": ["Roti", "Rice", "Paneer", "Dal"], "price": defaults["dinner"], "timings": "19:30 - 21:30", "is_available": True, "is_active": True},
+                ],
+                "special_note": "Sunday Special" if d == "Sunday" else None,
+            }
+            for d in WEEK_DAYS
+        ],
+    }
+
+
+@router.put("/weekly-schedule")
+async def upsert_weekly_schedule(
+    payload: MessWeeklyScheduleUpsert,
+    current_user: dict = Depends(require_roles(["super_admin", "warden", "mess_inspector"])),
+):
+    _require_inspector_permission(current_user, "manage_mess_menu")
+    target_hostel = _resolve_hostel_id(current_user, payload.hostel_id)
+    db = get_database()
+
+    doc = {
+        "hostel_id": target_hostel,
+        "days": [d.model_dump() for d in payload.days],
+        "notes": payload.notes,
+        "updated_by": current_user.get("full_name"),
+        "updated_at": utcnow(),
+    }
+    await db.mess_weekly_schedules.update_one(
+        {"hostel_id": target_hostel},
+        {"$set": doc},
+        upsert=True,
+    )
+    saved = await db.mess_weekly_schedules.find_one({"hostel_id": target_hostel})
+    await log_mess_audit(
+        db, "weekly_schedule_upserted", "mess_weekly_schedule", str(saved["_id"]),
+        current_user, target_hostel, {"days_count": len(payload.days)}
+    )
+    return _serialize(saved)
+
+
 # =============================================================================
 # 4. STUDENT-WISE DAILY MESS PARTICIPATION
 # =============================================================================
@@ -639,6 +706,9 @@ async def get_daily_participation(
     hostel_id: Optional[str] = Query(None),
     meal_date: str = Query(..., pattern=r"^\d{4}-\d{2}-\d{2}$"),
     q: Optional[str] = Query(None),
+    course: Optional[str] = Query(None),
+    department: Optional[str] = Query(None),
+    academic_year: Optional[str] = Query(None),
     default_policy: str = Query("opt_in", pattern="^(opt_in|auto_consume)$"),
     current_user: dict = Depends(require_roles(["super_admin", "warden", "mess_inspector"])),
 ):
@@ -660,6 +730,7 @@ async def get_daily_participation(
         "is_deleted": {"$ne": True},
         "is_active": {"$ne": False},
     }
+    student_query.update(build_student_academic_query(course=course, department=department, academic_year=academic_year))
     if q:
         regex = {"$regex": q.strip(), "$options": "i"}
         student_query["$or"] = [
@@ -1163,6 +1234,9 @@ async def generate_mess_bills(
             "student_name": stu.get("full_name", "Student"),
             "registration_number": stu.get("registration_number") or stu.get("student_id"),
             "room_number": stu.get("room_number"),
+            "course": stu.get("course"),
+            "department": stu.get("department"),
+            "academic_year": stu.get("academic_year"),
             "breakfast_count": calc["counts"]["breakfast"],
             "lunch_count": calc["counts"]["lunch"],
             "dinner_count": calc["counts"]["dinner"],
@@ -1223,6 +1297,9 @@ async def list_mess_bills(
     student_id: Optional[str] = Query(None),
     bill_status: Optional[str] = Query(None, alias="status"),
     room_number: Optional[str] = Query(None),
+    course: Optional[str] = Query(None),
+    department: Optional[str] = Query(None),
+    academic_year: Optional[str] = Query(None),
     current_user: dict = Depends(get_current_user),
 ):
     db = get_database()
@@ -1244,6 +1321,11 @@ async def list_mess_bills(
             query["status"] = bill_status
         if room_number:
             query["room_number"] = room_number
+        acad_q = build_student_academic_query(course=course, department=department, academic_year=academic_year)
+        if acad_q:
+            stu_filter = {"role": "student", "hostel_id": query["hostel_id"], "is_deleted": {"$ne": True}, **acad_q}
+            matching_ids = [str(s["_id"]) async for s in db.users.find(stu_filter)]
+            query["student_id"] = {"$in": matching_ids}
 
     if period_id:
         query["period_id"] = period_id

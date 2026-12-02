@@ -16,6 +16,7 @@ import { Button } from '../components/Button';
 import { Input } from '../components/Input';
 import { StatWidget } from '../components/StatWidget';
 import { colors } from '../theme/colors';
+import { ACADEMIC_YEAR_FILTERS } from '../config/academics';
 
 type HistoryRouteProp = RouteProp<RootStackParamList, 'AttendanceHistory'>;
 
@@ -34,6 +35,7 @@ export const AttendanceHistoryScreen: React.FC = () => {
     return new Date(now.getTime() + istOffsetMs).toISOString().slice(0, 10);
   });
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [yearFilter, setYearFilter] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
 
   const [records, setRecords] = useState<any[]>([]);
@@ -60,6 +62,7 @@ export const AttendanceHistoryScreen: React.FC = () => {
         params.append('date', selectedDate);
         if (selectedHostel) params.append('hostel_id', selectedHostel);
         if (statusFilter !== 'ALL') params.append('status', statusFilter.toLowerCase());
+        if (yearFilter) params.append('academic_year', yearFilter);
         if (searchQuery.trim()) params.append('q', searchQuery.trim());
         const res = await mainApi.get(`/attendance/reports/date-wise?${params.toString()}`);
         setCounts(res.data?.counts || { present: 0, late: 0, absent: 0, excused: 0 });
@@ -69,6 +72,7 @@ export const AttendanceHistoryScreen: React.FC = () => {
         params.append('period', period);
         if (selectedHostel) params.append('hostel_id', selectedHostel);
         if (statusFilter !== 'ALL') params.append('status', statusFilter.toLowerCase());
+        if (yearFilter) params.append('academic_year', yearFilter);
         if (searchQuery.trim()) params.append('q', searchQuery.trim());
         const res = await mainApi.get(`/attendance/reports/summary?${params.toString()}`);
         setCounts(res.data?.counts || { present: 0, late: 0, absent: 0, excused: 0 });
@@ -84,7 +88,7 @@ export const AttendanceHistoryScreen: React.FC = () => {
   useFocusEffect(
     useCallback(() => {
       fetchRecords();
-    }, [period, selectedDate, selectedHostel, statusFilter])
+    }, [period, selectedDate, selectedHostel, statusFilter, yearFilter])
   );
 
   const handleManualCorrection = async () => {
@@ -198,6 +202,17 @@ export const AttendanceHistoryScreen: React.FC = () => {
                   </TouchableOpacity>
                 ))}
               </View>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }} contentContainerStyle={{ gap: 6 }}>
+                {['', ...ACADEMIC_YEAR_FILTERS].map((yr) => (
+                  <TouchableOpacity
+                    key={yr || 'all-yrs'}
+                    style={[styles.periodBtn, yearFilter === yr && styles.periodBtnActive, { paddingHorizontal: 12 }]}
+                    onPress={() => setYearFilter(yr)}
+                  >
+                    <Text style={[styles.periodTxt, yearFilter === yr && styles.periodTxtActive]}>{yr || 'All Years'}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
 
               {/* Date + Search */}
               <View style={{ paddingHorizontal: 16 }}>

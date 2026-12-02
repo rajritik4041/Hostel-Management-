@@ -97,8 +97,23 @@ async def get_hostel_default_prices(db, hostel_id: str) -> Dict[str, float]:
 
 
 async def get_meal_prices_for_date(db, hostel_id: str, meal_date: str) -> Dict[str, float]:
-    """Resolve historical price snapshot for a given date, falling back to configured meal defaults."""
+    """Resolve historical price snapshot for a date: date override -> 7-day weekly schedule -> hostel defaults."""
     prices = await get_hostel_default_prices(db, hostel_id)
+
+    # 1. Check 7-day weekly schedule for this weekday (Monday..Sunday)
+    day_name = datetime.strptime(meal_date, "%Y-%m-%d").strftime("%A")
+    weekly_col = getattr(db, "mess_weekly_schedules", None)
+    if weekly_col is not None:
+        weekly = await weekly_col.find_one({"hostel_id": hostel_id})
+        if weekly and weekly.get("days"):
+            day_entry = next((d for d in weekly["days"] if d.get("day") == day_name), None)
+            if day_entry and day_entry.get("meals"):
+                for meal in day_entry["meals"]:
+                    mtype = meal.get("meal_type")
+                    if mtype in prices and meal.get("price") is not None:
+                        prices[mtype] = float(meal["price"])
+
+    # 2. Date-specific menu override takes highest precedence
     menu = await db.mess_daily_menus.find_one({"hostel_id": hostel_id, "meal_date": meal_date})
     if menu and menu.get("meals"):
         for meal in menu["meals"]:
@@ -106,6 +121,35 @@ async def get_meal_prices_for_date(db, hostel_id: str, meal_date: str) -> Dict[s
             if mtype in prices and meal.get("price") is not None:
                 prices[mtype] = float(meal["price"])
     return prices
+
+
+async def resolve_menu_for_date(db, hostel_id: str, meal_date: str) -> Optional[dict]:
+    """Return effective menu for a date: date override if present, else matching day from 7-day weekly schedule."""
+    menu = await db.mess_daily_menus.find_one({"hostel_id": hostel_id, "meal_date": meal_date})
+    if menu:
+        out = dict(menu)
+        if "_id" in out:
+            out["id"] = str(out.pop("_id"))
+        out["source"] = "daily_override"
+        return out
+
+    day_name = datetime.strptime(meal_date, "%Y-%m-%d").strftime("%A")
+    weekly_col = getattr(db, "mess_weekly_schedules", None)
+    if weekly_col is not None:
+        weekly = await weekly_col.find_one({"hostel_id": hostel_id})
+        if weekly and weekly.get("days"):
+            day_entry = next((d for d in weekly["days"] if d.get("day") == day_name), None)
+            if day_entry:
+                return {
+                    "id": f"weekly-{day_name.lower()}",
+                    "hostel_id": hostel_id,
+                    "meal_date": meal_date,
+                    "day": day_name,
+                    "meals": day_entry.get("meals", []),
+                    "notes": day_entry.get("special_note") or weekly.get("notes"),
+                    "source": "weekly_schedule",
+                }
+    return None
 
 
 async def is_date_in_finalized_period(db, hostel_id: str, target_date: str) -> Optional[dict]:

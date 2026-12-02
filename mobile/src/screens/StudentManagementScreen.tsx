@@ -14,6 +14,12 @@ import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
 import { Input } from '../components/Input';
 import { colors } from '../theme/colors';
+import {
+  MCAET_COURSES,
+  MCAET_DEPARTMENTS_BY_COURSE,
+  MCAET_YEARS_BY_COURSE,
+  ACADEMIC_YEAR_FILTERS,
+} from '../config/academics';
 
 const FACE_ANGLE_SLOTS = [
   { type: 'front', label: '1. Front Face ★' },
@@ -56,6 +62,8 @@ export const StudentManagementScreen: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterHostel, setFilterHostel] = useState<string>(initialHostel || '');
+  const [filterCourse, setFilterCourse] = useState<string>('');
+  const [filterYear, setFilterYear] = useState<string>('');
 
   // Create Student Modal
   const [createVisible, setCreateVisible] = useState(false);
@@ -66,8 +74,8 @@ export const StudentManagementScreen: React.FC = () => {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [phone, setPhone] = useState('');
   const [course, setCourse] = useState('B.Tech');
-  const [department, setDepartment] = useState('Computer Science');
-  const [academicYear, setAcademicYear] = useState('2026-27');
+  const [department, setDepartment] = useState('Agricultural Engineering');
+  const [academicYear, setAcademicYear] = useState('1st Year');
   const [hostelId, setHostelId] = useState(initialHostel || 'hostel-bh1');
   const [roomNumber, setRoomNumber] = useState('');
   const [bedNumber, setBedNumber] = useState('B1');
@@ -95,6 +103,8 @@ export const StudentManagementScreen: React.FC = () => {
       const params = new URLSearchParams();
       if (searchQuery.trim()) params.append('q', searchQuery.trim());
       if (filterHostel) params.append('hostel_id', filterHostel);
+      if (filterCourse) params.append('course', filterCourse);
+      if (filterYear) params.append('academic_year', filterYear);
 
       const [stuRes, hosRes] = await Promise.all([
         mainApi.get(`/students?${params.toString()}`),
@@ -111,7 +121,7 @@ export const StudentManagementScreen: React.FC = () => {
 
   useEffect(() => {
     fetchStudents();
-  }, [filterHostel]);
+  }, [filterHostel, filterCourse, filterYear]);
 
   const requestCameraPermission = async (): Promise<boolean> => {
     if (Platform.OS !== 'android') return true;
@@ -348,10 +358,10 @@ export const StudentManagementScreen: React.FC = () => {
         <View style={{ flex: 1 }}>
           <Text style={styles.name}>{item.full_name}</Text>
           <Text style={styles.meta}>
-            {item.student_id || item.registration_number} &bull; {item.hostel_id}
+            {item.student_id || item.registration_number} &bull; {item.course || 'B.Tech'} {item.academic_year || ''} &bull; {item.hostel_id}
           </Text>
           <Text style={styles.sub}>
-            Room {item.room_number || 'Unassigned'} {item.bed_number ? `(${item.bed_number})` : ''} &bull; {item.face_reference_photos_count || 0}/6 Face Photos
+            {item.department ? `${item.department} • ` : ''}Room {item.room_number || 'Unassigned'} {item.bed_number ? `(${item.bed_number})` : ''} &bull; {item.face_reference_photos_count || 0}/6 Face Photos
           </Text>
         </View>
         <Badge label={item.is_active ? 'Active' : 'Inactive'} variant={item.is_active ? 'success' : 'danger'} />
@@ -398,6 +408,26 @@ export const StudentManagementScreen: React.FC = () => {
             </TouchableOpacity>
           ))}
         </ScrollView>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, marginTop: 8 }}>
+          {['', ...ACADEMIC_YEAR_FILTERS].map((yr) => (
+            <TouchableOpacity
+              key={yr || 'all-years'}
+              style={[styles.filterPill, filterYear === yr && styles.filterPillActive]}
+              onPress={() => setFilterYear(yr)}
+            >
+              <Text style={[styles.filterText, filterYear === yr && styles.filterTextActive]}>{yr || 'All Years'}</Text>
+            </TouchableOpacity>
+          ))}
+          {MCAET_COURSES.map((c) => (
+            <TouchableOpacity
+              key={c}
+              style={[styles.filterPill, filterCourse === c && styles.filterPillActive]}
+              onPress={() => setFilterCourse(filterCourse === c ? '' : c)}
+            >
+              <Text style={[styles.filterText, filterCourse === c && styles.filterTextActive]}>{c}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
       </View>
 
       <FlatList
@@ -426,11 +456,50 @@ export const StudentManagementScreen: React.FC = () => {
               <Input label="Student Password * (min 8 chars)" value={password} onChangeText={setPassword} placeholder="Create login password" secureTextEntry />
               <Input label="Confirm Password *" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Re-enter password" secureTextEntry />
               <Input label="Phone Number" value={phone} onChangeText={setPhone} placeholder="+91 9876543210" keyboardType="phone-pad" />
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                <View style={{ flex: 1 }}><Input label="Course" value={course} onChangeText={setCourse} /></View>
-                <View style={{ flex: 1 }}><Input label="Year" value={academicYear} onChangeText={setAcademicYear} /></View>
+              <Text style={styles.fieldLabel}>Program / Course (MCAET)</Text>
+              <View style={styles.rowGap}>
+                {MCAET_COURSES.map((c) => (
+                  <TouchableOpacity
+                    key={c}
+                    style={[styles.selectChip, course === c && styles.selectChipActive]}
+                    onPress={() => {
+                      setCourse(c);
+                      const validDepts = MCAET_DEPARTMENTS_BY_COURSE[c] || [];
+                      if (validDepts.length > 0) setDepartment(validDepts[0]);
+                      const validYrs = MCAET_YEARS_BY_COURSE[c] || ['1st Year'];
+                      if (!validYrs.includes(academicYear)) setAcademicYear(validYrs[0]);
+                    }}
+                  >
+                    <Text style={[styles.selectChipText, course === c && styles.selectChipTextActive]}>{c}</Text>
+                  </TouchableOpacity>
+                ))}
               </View>
-              <Input label="Department" value={department} onChangeText={setDepartment} />
+
+              <Text style={styles.fieldLabel}>Academic Year</Text>
+              <View style={styles.rowGap}>
+                {(MCAET_YEARS_BY_COURSE[course] || ['1st Year', '2nd Year', '3rd Year', '4th Year']).map((yr) => (
+                  <TouchableOpacity
+                    key={yr}
+                    style={[styles.selectChip, academicYear === yr && styles.selectChipActive]}
+                    onPress={() => setAcademicYear(yr)}
+                  >
+                    <Text style={[styles.selectChipText, academicYear === yr && styles.selectChipTextActive]}>{yr}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              <Text style={styles.fieldLabel}>Department / Branch</Text>
+              <View style={styles.rowGap}>
+                {(MCAET_DEPARTMENTS_BY_COURSE[course] || []).map((dept) => (
+                  <TouchableOpacity
+                    key={dept}
+                    style={[styles.selectChip, department === dept && styles.selectChipActive]}
+                    onPress={() => setDepartment(dept)}
+                  >
+                    <Text style={[styles.selectChipText, department === dept && styles.selectChipTextActive]}>{dept}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
 
               <Text style={styles.fieldLabel}>Select Hostel</Text>
               <View style={styles.rowGap}>

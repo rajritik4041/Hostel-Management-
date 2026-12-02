@@ -12,6 +12,7 @@ from backend.app.core.config import settings
 from backend.app.core.database import get_database
 from backend.app.core.security import get_current_user, require_roles, verify_hostel_access
 from backend.app.utils.geo import point_in_polygon, validate_four_point_polygon, haversine_distance
+from backend.app.utils.academic_catalog import build_student_academic_query
 from backend.app.schemas.attendance import (
     HostelBoundaryCreate, HostelBoundaryResponse,
     AttendanceSessionCreate, AttendanceSessionResponse,
@@ -965,6 +966,9 @@ async def get_attendance_summary_report(
     date: Optional[str] = Query(None, description="Specific IST date YYYY-MM-DD"),
     status_filter: Optional[str] = Query(None, alias="status"),
     q: Optional[str] = Query(None),
+    course: Optional[str] = Query(None),
+    department: Optional[str] = Query(None),
+    academic_year: Optional[str] = Query(None),
     page: int = Query(1, ge=1),
     limit: int = Query(100, ge=1, le=500),
     current_user: dict = Depends(require_roles(["super_admin", "warden", "assistant_warden"]))
@@ -995,6 +999,16 @@ async def get_attendance_summary_report(
     if q and q.strip():
         regex = {"$regex": q.strip(), "$options": "i"}
         query["$or"] = [{"student_name": regex}, {"registration_number": regex}]
+
+    acad_q = build_student_academic_query(course=course, department=department, academic_year=academic_year)
+    if acad_q:
+        stu_filter = {"role": "student", "is_deleted": {"$ne": True}, **acad_q}
+        if "hostel_id" in query:
+            stu_filter["hostel_id"] = query["hostel_id"]
+        matching_ids = []
+        async for s in db.users.find(stu_filter):
+            matching_ids.append(str(s["_id"]))
+        query["student_id"] = {"$in": matching_ids}
 
     cursor = db.attendance_records.find(query).sort("marked_at", -1)
     records = []
@@ -1028,6 +1042,9 @@ async def get_date_wise_attendance_table(
     hostel_id: Optional[str] = Query(None),
     status_filter: Optional[str] = Query(None, alias="status"),
     q: Optional[str] = Query(None),
+    course: Optional[str] = Query(None),
+    department: Optional[str] = Query(None),
+    academic_year: Optional[str] = Query(None),
     current_user: dict = Depends(require_roles(["super_admin", "warden", "assistant_warden"]))
 ):
     """Return full student roster for a given date with check-in time and Present/Late/Absent/Excused status."""
@@ -1039,6 +1056,8 @@ async def get_date_wise_attendance_table(
         stu_query["hostel_id"] = current_user.get("hostel_id")
     elif hostel_id:
         stu_query["hostel_id"] = hostel_id
+
+    stu_query.update(build_student_academic_query(course=course, department=department, academic_year=academic_year))
 
     if q and q.strip():
         regex = {"$regex": q.strip(), "$options": "i"}

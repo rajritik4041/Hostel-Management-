@@ -119,6 +119,22 @@ class MessDailyMenuResponse(BaseModel):
     updated_at: Optional[datetime] = None
 
 
+WEEK_DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+WeekDayName = Literal["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+
+class WeeklyDaySchedule(BaseModel):
+    day: WeekDayName
+    meals: List[DailyMealEntry]
+    special_note: Optional[str] = None
+
+
+class MessWeeklyScheduleUpsert(BaseModel):
+    hostel_id: str
+    days: List[WeeklyDaySchedule] = Field(..., min_length=1, max_length=7)
+    notes: Optional[str] = None
+
+
 # 4. Student-wise Daily Mess Participation Records
 class MessMealRecordUpsert(BaseModel):
     hostel_id: str

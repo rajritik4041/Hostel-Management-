@@ -134,6 +134,9 @@ class _FakeMessDB:
                 "hostel_id": "hostel-bh1",
                 "room_number": "101",
                 "registration_number": "REG2026001",
+                "course": "B.Tech",
+                "department": "Agricultural Engineering",
+                "academic_year": "1st Year",
                 "is_active": True,
                 "is_deleted": False,
                 "approval_status": "approved",
@@ -146,6 +149,9 @@ class _FakeMessDB:
                 "hostel_id": "hostel-bh1",
                 "room_number": "102",
                 "registration_number": "REG2026002",
+                "course": "M.Tech",
+                "department": "Farm Machinery & Power Engineering (FMPE)",
+                "academic_year": "2nd Year",
                 "is_active": True,
                 "is_deleted": False,
                 "approval_status": "approved",
@@ -153,6 +159,7 @@ class _FakeMessDB:
         ])
         self.mess_inspector_assignments = _FakeCollection()
         self.mess_meals = _FakeCollection()
+        self.mess_weekly_schedules = _FakeCollection()
         self.mess_daily_menus = _FakeCollection()
         self.mess_meal_records = _FakeCollection()
         self.mess_leaves = _FakeCollection()
@@ -166,6 +173,9 @@ class _FakeMessDB:
         self.mess_disputes = _FakeCollection()
         self.mess_audit_logs = _FakeCollection()
         self.notifications = _FakeCollection()
+        self.fines = _FakeCollection()
+        self.payments = _FakeCollection()
+        self.attendance_records = _FakeCollection()
 
 
 @pytest.mark.asyncio
@@ -468,5 +478,149 @@ async def test_complete_mess_management_and_billing_e2e():
             )
             assert pdf_res.status_code == 200
             assert pdf_res.content.startswith(b"%PDF")
+    finally:
+        db_instance.db = prev_db
+
+
+@pytest.mark.asyncio
+async def test_7day_different_diets_prices_and_first_year_filters():
+    fake_db = _FakeMessDB()
+    # Seed fines and attendance for both students
+    await fake_db.fines.insert_one({
+        "student_id": str(fake_db.student1_oid),
+        "student_name": "Rahul Sharma",
+        "hostel_id": "hostel-bh1",
+        "category": "Late Night",
+        "description": "Late entry",
+        "amount": 200.0,
+        "issued_by": "Warden Kaveri",
+        "due_date": "2026-12-10",
+        "status": "PENDING",
+    })
+    await fake_db.fines.insert_one({
+        "student_id": str(fake_db.student2_oid),
+        "student_name": "Amit Verma",
+        "hostel_id": "hostel-bh1",
+        "category": "Property Damage",
+        "description": "Chair",
+        "amount": 500.0,
+        "issued_by": "Warden Kaveri",
+        "due_date": "2026-12-10",
+        "status": "PENDING",
+    })
+    await fake_db.attendance_records.insert_one({
+        "student_id": str(fake_db.student1_oid),
+        "student_name": "Rahul Sharma",
+        "hostel_id": "hostel-bh1",
+        "attendance_date": "2026-11-02",
+        "status": "present",
+    })
+    await fake_db.attendance_records.insert_one({
+        "student_id": str(fake_db.student2_oid),
+        "student_name": "Amit Verma",
+        "hostel_id": "hostel-bh1",
+        "attendance_date": "2026-11-02",
+        "status": "late",
+    })
+
+    prev_db = db_instance.db
+    db_instance.db = fake_db
+    try:
+        warden_token = create_access_token({
+            "userId": str(fake_db.warden_oid),
+            "role": "warden",
+            "hostelId": "hostel-bh1",
+            "fullName": "Warden Kaveri",
+        })
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            # 1. Configure 7-day weekly schedule with different diets AND different prices per day
+            days_payload = [
+                {
+                    "day": "Monday",
+                    "meals": [
+                        {"meal_type": "breakfast", "meal_name": "Breakfast", "items": ["Poha", "Tea"], "price": 20},
+                        {"meal_type": "lunch", "meal_name": "Lunch", "items": ["Dal", "Rice"], "price": 50},
+                        {"meal_type": "dinner", "meal_name": "Dinner", "items": ["Roti", "Sabzi"], "price": 55},
+                    ],
+                },
+                {
+                    "day": "Tuesday",
+                    "meals": [
+                        {"meal_type": "breakfast", "meal_name": "Breakfast", "items": ["Aloo Paratha"], "price": 30},
+                        {"meal_type": "lunch", "meal_name": "Lunch", "items": ["Rajma Chawal"], "price": 60},
+                        {"meal_type": "dinner", "meal_name": "Dinner", "items": ["Paneer Tikka", "Naan"], "price": 75},
+                    ],
+                },
+                {
+                    "day": "Sunday",
+                    "meals": [
+                        {"meal_type": "breakfast", "meal_name": "Breakfast", "items": ["Chole Bhature"], "price": 35},
+                        {"meal_type": "lunch", "meal_name": "Lunch", "items": ["Special Biryani"], "price": 80},
+                        {"meal_type": "dinner", "meal_name": "Dinner", "items": ["Gulab Jamun Thali"], "price": 85},
+                    ],
+                },
+            ]
+            w_res = await client.put(
+                "/api/v1/mess-billing/weekly-schedule",
+                headers={"Authorization": f"Bearer {warden_token}"},
+                json={"hostel_id": "hostel-bh1", "days": days_payload},
+            )
+            assert w_res.status_code == 200
+
+            # 2026-11-02 is Monday (20+50+55=125), 2026-11-03 is Tuesday (30+60+75=165)
+            p_mon = await client.get(
+                "/api/v1/mess-billing/participation",
+                headers={"Authorization": f"Bearer {warden_token}"},
+                params={"hostel_id": "hostel-bh1", "meal_date": "2026-11-02", "academic_year": "1st Year"},
+            )
+            assert p_mon.status_code == 200
+            assert len(p_mon.json()) == 1
+            assert p_mon.json()[0]["student_name"] == "Rahul Sharma"
+            assert p_mon.json()[0]["breakfast_price"] == 20.0
+
+            p_tue = await client.get(
+                "/api/v1/mess-billing/participation",
+                headers={"Authorization": f"Bearer {warden_token}"},
+                params={"hostel_id": "hostel-bh1", "meal_date": "2026-11-03", "academic_year": "first year"},
+            )
+            assert p_tue.status_code == 200
+            assert len(p_tue.json()) == 1
+            assert p_tue.json()[0]["breakfast_price"] == 30.0
+            assert p_tue.json()[0]["lunch_price"] == 60.0
+            assert p_tue.json()[0]["dinner_price"] == 75.0
+
+            # 2. MCAET Academic Catalog & 1st Year filtering across Students, Fines, Attendance
+            cat_res = await client.get("/api/v1/students/academic-catalog")
+            assert cat_res.status_code == 200
+            assert any(c["code"] == "B.Tech" for c in cat_res.json()["courses"])
+            assert "Agricultural Engineering" in cat_res.json()["departments"]
+
+            stu_res = await client.get(
+                "/api/v1/students",
+                headers={"Authorization": f"Bearer {warden_token}"},
+                params={"academic_year": "1st Year"},
+            )
+            assert stu_res.status_code == 200
+            assert len(stu_res.json()) == 1
+            assert stu_res.json()[0]["full_name"] == "Rahul Sharma"
+
+            fine_res = await client.get(
+                "/api/v1/fines",
+                headers={"Authorization": f"Bearer {warden_token}"},
+                params={"academic_year": "1st Year"},
+            )
+            assert fine_res.status_code == 200
+            assert len(fine_res.json()) == 1
+            assert fine_res.json()[0]["student_name"] == "Rahul Sharma"
+
+            att_res = await client.get(
+                "/api/v1/attendance/reports/date-wise",
+                headers={"Authorization": f"Bearer {warden_token}"},
+                params={"date": "2026-11-02", "academic_year": "1st Year"},
+            )
+            assert att_res.status_code == 200
+            assert att_res.json()["total_students"] == 1
+            assert att_res.json()["rows"][0]["student_name"] == "Rahul Sharma"
     finally:
         db_instance.db = prev_db

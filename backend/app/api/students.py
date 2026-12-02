@@ -10,6 +10,10 @@ from backend.app.schemas.student import (
     StudentCreate, StudentUpdate, StudentPhotosUpdate,
     StudentTransferRequest, StudentPasswordReset, StudentResponse
 )
+from backend.app.utils.academic_catalog import (
+    MCAET_COURSES, MCAET_DEPARTMENTS, ACADEMIC_YEARS,
+    normalize_academic_year, build_student_academic_query
+)
 
 router = APIRouter(prefix="/students", tags=["Student Account Management"])
 
@@ -60,18 +64,31 @@ def _doc_to_student(doc: dict) -> StudentResponse:
         created_at=doc.get("created_at")
     )
 
+@router.get("/academic-catalog")
+async def get_academic_catalog():
+    return {
+        "institution": "Mahamaya College of Agricultural Engineering & Technology (MCAET)",
+        "courses": MCAET_COURSES,
+        "departments": MCAET_DEPARTMENTS,
+        "academic_years": ACADEMIC_YEARS,
+    }
+
+
 @router.get("", response_model=List[StudentResponse])
 async def list_students(
     q: Optional[str] = Query(None, description="Search by name, student_id, or registration_number"),
     hostel_id: Optional[str] = Query(None),
     floor: Optional[int] = Query(None),
     room_number: Optional[str] = Query(None),
-    current_user: dict = Depends(require_roles(["super_admin", "warden", "assistant_warden", "professor"]))
+    course: Optional[str] = Query(None),
+    department: Optional[str] = Query(None),
+    academic_year: Optional[str] = Query(None),
+    current_user: dict = Depends(require_roles(["super_admin", "warden", "assistant_warden", "mess_inspector", "professor"]))
 ):
     db = get_database()
     query: dict = {"role": "student", "is_deleted": {"$ne": True}}
 
-    if current_user.get("role") in ("warden", "assistant_warden") and current_user.get("hostel_id"):
+    if current_user.get("role") in ("warden", "assistant_warden", "mess_inspector") and current_user.get("hostel_id"):
         query["hostel_id"] = current_user.get("hostel_id")
     elif hostel_id:
         query["hostel_id"] = hostel_id
@@ -80,6 +97,7 @@ async def list_students(
         query["floor_number"] = floor
     if room_number:
         query["room_number"] = room_number
+    query.update(build_student_academic_query(course=course, department=department, academic_year=academic_year))
     if q:
         regex = {"$regex": q.strip(), "$options": "i"}
         query["$or"] = [
@@ -163,7 +181,7 @@ async def create_student(
         "phone_number": payload.phone_number,
         "course": payload.course,
         "department": payload.department,
-        "academic_year": payload.academic_year,
+        "academic_year": normalize_academic_year(payload.academic_year),
         "hostel_id": payload.hostel_id,
         "floor_number": payload.floor_number if payload.floor_number is not None else (target_room.get("floor") if target_room else None),
         "room_number": payload.room_number,

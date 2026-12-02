@@ -95,6 +95,7 @@ async def init_db_indexes():
         # Mess Management & Billing
         await db.mess_inspector_assignments.create_index([("user_id", 1), ("hostel_id", 1)], unique=True)
         await db.mess_meals.create_index([("hostel_id", 1), ("meal_type", 1)], unique=True)
+        await db.mess_weekly_schedules.create_index("hostel_id", unique=True)
         await db.mess_daily_menus.create_index([("hostel_id", 1), ("meal_date", 1)], unique=True)
         await db.mess_meal_records.create_index(
             [("hostel_id", 1), ("student_id", 1), ("meal_date", 1)],

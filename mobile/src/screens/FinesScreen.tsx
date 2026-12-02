@@ -15,6 +15,7 @@ import { Button } from '../components/Button';
 import { Input } from '../components/Input';
 import { StatWidget } from '../components/StatWidget';
 import { colors } from '../theme/colors';
+import { ACADEMIC_YEAR_FILTERS } from '../config/academics';
 
 const FINE_CATEGORIES = [
   'Late Entry',
@@ -37,6 +38,7 @@ export const FinesScreen: React.FC = () => {
   const [fines, setFines] = useState<any[]>([]);
   const [summary, setSummary] = useState<any>(null);
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [yearFilter, setYearFilter] = useState<string>('');
   const [loading, setLoading] = useState(false);
 
   // Impose Fine Modal (Staff only)
@@ -58,7 +60,10 @@ export const FinesScreen: React.FC = () => {
   const fetchFines = async () => {
     setLoading(true);
     try {
-      const qs = statusFilter !== 'ALL' ? `?status=${statusFilter}` : '';
+      const params = new URLSearchParams();
+      if (statusFilter !== 'ALL') params.append('status', statusFilter);
+      if (isStaff && yearFilter) params.append('academic_year', yearFilter);
+      const qs = params.toString() ? `?${params.toString()}` : '';
       const [finesResult, sumResult] = await Promise.allSettled([
         mainApi.get(`/fines${qs}`),
         mainApi.get('/fines/summary'),
@@ -111,7 +116,7 @@ export const FinesScreen: React.FC = () => {
   useFocusEffect(
     useCallback(() => {
       fetchFines();
-    }, [statusFilter])
+    }, [statusFilter, yearFilter])
   );
 
   const openImposeModal = () => {
@@ -326,6 +331,19 @@ export const FinesScreen: React.FC = () => {
                   </TouchableOpacity>
                 ))}
               </ScrollView>
+              {isStaff && (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 6 }} contentContainerStyle={{ gap: 6, paddingHorizontal: 4 }}>
+                  {['', ...ACADEMIC_YEAR_FILTERS].map((yr) => (
+                    <TouchableOpacity
+                      key={yr || 'all-yrs'}
+                      style={[styles.catChip, yearFilter === yr && styles.catChipActive]}
+                      onPress={() => setYearFilter(yr)}
+                    >
+                      <Text style={[styles.catChipText, yearFilter === yr && styles.catChipTextActive]}>{yr || 'All Years'}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              )}
             </View>
           ) : undefined
         }

@@ -14,6 +14,9 @@ import { Button } from '../components/Button';
 import { Input } from '../components/Input';
 import { StatWidget } from '../components/StatWidget';
 import { colors } from '../theme/colors';
+import { ACADEMIC_YEAR_FILTERS } from '../config/academics';
+
+const WEEK_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
 
 type TabKey = 'overview' | 'menu' | 'participation' | 'leaves' | 'billing';
 const STATUS_CYCLE = ['consumed', 'on_leave', 'not_consumed', 'exempted'] as const;
@@ -28,7 +31,10 @@ export const MessInspectorDashboardScreen: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Menu State
+  // Menu State (7-Day Weekly Schedule + Date Override)
+  const [menuMode, setMenuMode] = useState<'weekly' | 'date'>('weekly');
+  const [selectedDay, setSelectedDay] = useState<string>('Monday');
+  const [weeklyDays, setWeeklyDays] = useState<any[]>([]);
   const [menuDate, setMenuDate] = useState(new Date().toISOString().slice(0, 10));
   const [bfItems, setBfItems] = useState('Poha, Tea, Bread');
   const [bfPrice, setBfPrice] = useState('20');
@@ -41,6 +47,7 @@ export const MessInspectorDashboardScreen: React.FC = () => {
   // Participation State
   const [partDate, setPartDate] = useState(new Date().toISOString().slice(0, 10));
   const [searchQ, setSearchQ] = useState('');
+  const [yearFilter, setYearFilter] = useState<string>('');
   const [studentsPart, setStudentsPart] = useState<any[]>([]);
 
   // Leaves State
@@ -60,22 +67,41 @@ export const MessInspectorDashboardScreen: React.FC = () => {
   const [periodPolicy, setPeriodPolicy] = useState<'opt_in' | 'auto_consume'>('auto_consume');
   const [bills, setBills] = useState<any[]>([]);
 
+  const applyDayToEditor = (daysList: any[], dayName: string) => {
+    const found = daysList.find((d: any) => d.day === dayName);
+    if (!found) return;
+    const getM = (t: string) => found.meals?.find((m: any) => m.meal_type === t);
+    const bf = getM('breakfast');
+    const ln = getM('lunch');
+    const dn = getM('dinner');
+    setBfItems((bf?.items || []).join(', '));
+    setBfPrice(String(bf?.price ?? 20));
+    setLunchItems((ln?.items || []).join(', '));
+    setLunchPrice(String(ln?.price ?? 50));
+    setDinnerItems((dn?.items || []).join(', '));
+    setDinnerPrice(String(dn?.price ?? 55));
+  };
+
   const loadAll = async () => {
     try {
-      const [dashRes, leavesRes, periodsRes, billsRes] = await Promise.all([
+      const [dashRes, leavesRes, periodsRes, billsRes, weeklyRes] = await Promise.all([
         mainApi.get('/mess-billing/dashboard/inspector', { params: { hostel_id: hostelId } }),
         mainApi.get('/mess-billing/leaves', { params: { hostel_id: hostelId } }),
         mainApi.get('/mess-billing/periods', { params: { hostel_id: hostelId } }),
-        mainApi.get('/mess-billing/bills', { params: { hostel_id: hostelId } }),
+        mainApi.get('/mess-billing/bills', { params: { hostel_id: hostelId, academic_year: yearFilter || undefined } }),
+        mainApi.get('/mess-billing/weekly-schedule', { params: { hostel_id: hostelId } }),
       ]);
       setDashboard(dashRes.data);
       setLeaves(leavesRes.data || []);
       setPeriods(periodsRes.data || []);
       setBills(billsRes.data || []);
+      const daysArr = weeklyRes.data?.days || [];
+      setWeeklyDays(daysArr);
+      applyDayToEditor(daysArr, selectedDay);
       if (!selectedPeriodId && periodsRes.data?.length > 0) {
         setSelectedPeriodId(periodsRes.data[0].id);
       }
-      await loadParticipation(partDate, searchQ);
+      await loadParticipation(partDate, searchQ, yearFilter);
     } catch (e: any) {
       console.warn('Mess inspector load error:', e?.response?.data || e.message);
     } finally {
@@ -83,10 +109,15 @@ export const MessInspectorDashboardScreen: React.FC = () => {
     }
   };
 
-  const loadParticipation = async (dateVal: string, qVal: string) => {
+  const loadParticipation = async (dateVal: string, qVal: string, yrVal = yearFilter) => {
     try {
       const res = await mainApi.get('/mess-billing/participation', {
-        params: { hostel_id: hostelId, meal_date: dateVal, q: qVal || undefined },
+        params: {
+          hostel_id: hostelId,
+          meal_date: dateVal,
+          q: qVal || undefined,
+          academic_year: yrVal || undefined,
+        },
       });
       setStudentsPart(res.data || []);
     } catch (e) {
@@ -110,16 +141,32 @@ export const MessInspectorDashboardScreen: React.FC = () => {
     setSavingMenu(true);
     try {
       const parse = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
-      await mainApi.put('/mess-billing/menus', {
-        hostel_id: hostelId,
-        meal_date: menuDate,
-        meals: [
-          { meal_type: 'breakfast', meal_name: 'Breakfast', items: parse(bfItems), price: Number(bfPrice) || 20, timings: '07:30 - 09:30' },
-          { meal_type: 'lunch', meal_name: 'Lunch', items: parse(lunchItems), price: Number(lunchPrice) || 50, timings: '12:30 - 14:30' },
-          { meal_type: 'dinner', meal_name: 'Dinner', items: parse(dinnerItems), price: Number(dinnerPrice) || 55, timings: '19:30 - 21:30' },
-        ],
-      });
-      Alert.alert('Menu Saved', `Menu and price snapshot saved for ${menuDate}.`);
+      const updatedMeals = [
+        { meal_type: 'breakfast', meal_name: 'Breakfast', items: parse(bfItems), price: Number(bfPrice) || 20, timings: '07:30 - 09:30' },
+        { meal_type: 'lunch', meal_name: 'Lunch', items: parse(lunchItems), price: Number(lunchPrice) || 50, timings: '12:30 - 14:30' },
+        { meal_type: 'dinner', meal_name: 'Dinner', items: parse(dinnerItems), price: Number(dinnerPrice) || 55, timings: '19:30 - 21:30' },
+      ];
+      if (menuMode === 'weekly') {
+        const nextDays = WEEK_DAYS.map((d) => {
+          if (d === selectedDay) {
+            return { day: d, meals: updatedMeals };
+          }
+          const existing = weeklyDays.find((x: any) => x.day === d);
+          return existing || { day: d, meals: updatedMeals };
+        });
+        await mainApi.put('/mess-billing/weekly-schedule', {
+          hostel_id: hostelId,
+          days: nextDays,
+        });
+        Alert.alert('Weekly Schedule Saved', `${selectedDay}'s diet and meal prices updated!`);
+      } else {
+        await mainApi.put('/mess-billing/menus', {
+          hostel_id: hostelId,
+          meal_date: menuDate,
+          meals: updatedMeals,
+        });
+        Alert.alert('Menu Saved', `Menu and price snapshot saved for ${menuDate}.`);
+      }
       await loadAll();
     } catch (e: any) {
       Alert.alert('Error', e.response?.data?.detail || 'Failed to save menu.');
@@ -313,15 +360,52 @@ export const MessInspectorDashboardScreen: React.FC = () => {
 
           {tab === 'menu' && (
             <Card style={styles.card}>
-              <Text style={styles.cardTitle}>Schedule Daily Menu & Price Snapshot</Text>
-              <Input label="Meal Date (YYYY-MM-DD)" value={menuDate} onChangeText={setMenuDate} />
+              <Text style={styles.cardTitle}>7-Day Diet & Price Schedule</Text>
+              <View style={styles.rowGap}>
+                <TouchableOpacity
+                  style={[styles.chip, menuMode === 'weekly' && styles.chipActive]}
+                  onPress={() => setMenuMode('weekly')}
+                >
+                  <Text style={[styles.chipText, menuMode === 'weekly' && { color: colors.textInverse }]}>7-Day Schedule</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.chip, menuMode === 'date' && styles.chipActive]}
+                  onPress={() => setMenuMode('date')}
+                >
+                  <Text style={[styles.chipText, menuMode === 'date' && { color: colors.textInverse }]}>Specific Date Override</Text>
+                </TouchableOpacity>
+              </View>
+
+              {menuMode === 'weekly' ? (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: 8 }}>
+                  {WEEK_DAYS.map((d) => (
+                    <TouchableOpacity
+                      key={d}
+                      style={[styles.chip, selectedDay === d && styles.chipActive]}
+                      onPress={() => {
+                        setSelectedDay(d);
+                        applyDayToEditor(weeklyDays, d);
+                      }}
+                    >
+                      <Text style={[styles.chipText, selectedDay === d && { color: colors.textInverse }]}>{d.slice(0, 3)}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              ) : (
+                <Input label="Meal Date (YYYY-MM-DD)" value={menuDate} onChangeText={setMenuDate} />
+              )}
+
               <Input label="Breakfast Items (comma-separated)" value={bfItems} onChangeText={setBfItems} />
               <Input label="Breakfast Price (₹)" keyboardType="numeric" value={bfPrice} onChangeText={setBfPrice} />
               <Input label="Lunch Items" value={lunchItems} onChangeText={setLunchItems} />
               <Input label="Lunch Price (₹)" keyboardType="numeric" value={lunchPrice} onChangeText={setLunchPrice} />
               <Input label="Dinner Items" value={dinnerItems} onChangeText={setDinnerItems} />
               <Input label="Dinner Price (₹)" keyboardType="numeric" value={dinnerPrice} onChangeText={setDinnerPrice} />
-              <Button title="Save Menu & Price Snapshot" onPress={handleSaveMenu} loading={savingMenu} />
+              <Button
+                title={menuMode === 'weekly' ? `Save ${selectedDay} Diet & Prices` : 'Save Date Override'}
+                onPress={handleSaveMenu}
+                loading={savingMenu}
+              />
             </Card>
           )}
 
@@ -330,8 +414,22 @@ export const MessInspectorDashboardScreen: React.FC = () => {
               <Card style={styles.card}>
                 <Input label="Date (YYYY-MM-DD)" value={partDate} onChangeText={setPartDate} />
                 <Input label="Search Student" placeholder="Name, Reg No, Room..." value={searchQ} onChangeText={setSearchQ} />
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
+                  {['', ...ACADEMIC_YEAR_FILTERS].map((yr) => (
+                    <TouchableOpacity
+                      key={yr || 'all'}
+                      style={[styles.chip, yearFilter === yr && styles.chipActive]}
+                      onPress={() => {
+                        setYearFilter(yr);
+                        loadParticipation(partDate, searchQ, yr);
+                      }}
+                    >
+                      <Text style={[styles.chipText, yearFilter === yr && { color: colors.textInverse }]}>{yr || 'All Years'}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
                 <View style={styles.rowGap}>
-                  <Button title="Load" onPress={() => loadParticipation(partDate, searchQ)} style={{ flex: 1 }} />
+                  <Button title="Load" onPress={() => loadParticipation(partDate, searchQ, yearFilter)} style={{ flex: 1 }} />
                   <Button title="Mark All Consumed" variant="outline" onPress={handleBulkConsumed} style={{ flex: 1 }} />
                 </View>
               </Card>
