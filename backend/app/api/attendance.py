@@ -735,6 +735,7 @@ async def mark_student_attendance(
     # 4. Face Verification FIRST (before duplicate check) so wrong/multi-face selfies are always caught.
     # Never trust client-side face_verified boolean; require a valid server-issued verification_token OR live re-verification.
     face_score = None
+    face_refs = current_user.get("face_reference_photos") or []
     liveness_method = "manual_fallback"
     if payload.manual_fallback:
         verification_method = "manual_fallback"

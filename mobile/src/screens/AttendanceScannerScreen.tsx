@@ -545,7 +545,7 @@ export const AttendanceScannerScreen: React.FC = () => {
         ]
       );
     } catch (e: any) {
-      const detail = e.response?.data?.detail || 'Failed to mark attendance.';
+      const detail = e.response?.data?.detail || e.message || 'Failed to mark attendance.';
       if (e.response?.data?.code === 'ALREADY_MARKED' && e.response?.data?.existing_record) {
         setAlreadyMarkedRecord(e.response.data.existing_record);
       }
