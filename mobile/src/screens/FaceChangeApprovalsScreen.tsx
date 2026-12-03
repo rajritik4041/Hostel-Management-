@@ -49,7 +49,12 @@ export const FaceChangeApprovalsScreen: React.FC = () => {
       const res = await mainApi.get(`/biometrics/change-requests?${params.toString()}`);
       setRequests(res.data?.requests || []);
     } catch (e: any) {
-      Alert.alert('Load Error', e.response?.data?.detail || 'Could not load photo change requests.');
+      const detail = e.response?.data?.detail;
+      const msg =
+        e.response?.status === 404 && (!detail || detail === 'Not Found')
+          ? 'Photo approval service is not available on the server yet. Please redeploy the backend service.'
+          : detail || 'Could not load photo change requests.';
+      Alert.alert('Load Error', msg);
     } finally {
       setLoading(false);
     }
@@ -74,7 +79,12 @@ export const FaceChangeApprovalsScreen: React.FC = () => {
       setReviewNote('');
       await fetchRequests();
     } catch (e: any) {
-      Alert.alert('Action Failed', e.response?.data?.detail || 'Could not process review.');
+      const detail = e.response?.data?.detail;
+      const msg =
+        e.response?.status === 404 && (!detail || detail === 'Not Found')
+          ? 'Photo approval review endpoint is not available on the server yet. Please redeploy the backend service.'
+          : detail || 'Could not process review.';
+      Alert.alert('Action Failed', msg);
     } finally {
       setSubmitting(false);
     }

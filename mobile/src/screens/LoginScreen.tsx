@@ -169,28 +169,7 @@ export const LoginScreen: React.FC = () => {
     const sub = Linking.addEventListener('url', (event) => {
       handleOAuthUrl(event.url);
     });
-    const handleSaveOAuthPassword = async () => {
-    if (!newOAuthPassword || newOAuthPassword.length < 8) {
-      setSetPasswordError('Password must be at least 8 characters long.');
-      return;
-    }
-    if (newOAuthPassword !== confirmOAuthPassword) {
-      setSetPasswordError('Passwords do not match.');
-      return;
-    }
-    setSavingPassword(true);
-    setSetPasswordError('');
-    const res = await saveAccountPassword(newOAuthPassword);
-    setSavingPassword(false);
-    if (res.success) {
-      setShowSetPasswordModal(false);
-      navigation.replace('Splash');
-    } else {
-      setSetPasswordError(res.message || 'Could not save password.');
-    }
-  };
-
-  return () => sub.remove();
+    return () => sub.remove();
   }, [handleOAuthUrl]);
 
   const handleOAuthPress = async (provider: 'google' | 'github') => {
@@ -292,28 +271,7 @@ export const LoginScreen: React.FC = () => {
         {(Object.keys(PORTAL_CONFIG) as LoginPortal[]).map((key) => {
           const item = PORTAL_CONFIG[key];
           const isSelected = portal === key;
-          const handleSaveOAuthPassword = async () => {
-    if (!newOAuthPassword || newOAuthPassword.length < 8) {
-      setSetPasswordError('Password must be at least 8 characters long.');
-      return;
-    }
-    if (newOAuthPassword !== confirmOAuthPassword) {
-      setSetPasswordError('Passwords do not match.');
-      return;
-    }
-    setSavingPassword(true);
-    setSetPasswordError('');
-    const res = await saveAccountPassword(newOAuthPassword);
-    setSavingPassword(false);
-    if (res.success) {
-      setShowSetPasswordModal(false);
-      navigation.replace('Splash');
-    } else {
-      setSetPasswordError(res.message || 'Could not save password.');
-    }
-  };
-
-  return (
+          return (
             <TouchableOpacity
               key={key}
               activeOpacity={0.8}

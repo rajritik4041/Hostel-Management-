@@ -252,7 +252,12 @@ export const FaceEnrollmentScreen: React.FC = () => {
       );
       await checkEnrollmentStatus();
     } catch (e: any) {
-      Alert.alert('Request Failed', e.response?.data?.detail || 'Could not submit photo change request.');
+      const detail = e.response?.data?.detail;
+      const msg =
+        e.response?.status === 404 && (!detail || detail === 'Not Found')
+          ? 'Photo change request service is not available on the server yet. Please redeploy the backend service.'
+          : detail || 'Could not submit photo change request.';
+      Alert.alert('Request Failed', msg);
     } finally {
       setSubmittingRequest(false);
     }

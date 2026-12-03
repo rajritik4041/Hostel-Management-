@@ -84,10 +84,11 @@ async def _ensure_face_modification_allowed(db, current_user: dict):
 
 
 async def _consume_face_change_unlock(db, student_id: str):
-    await db.users.update_one(
-        {"_id": ObjectId(student_id)},
-        {"$set": {"face_change_unlocked": False, "updated_at": datetime.utcnow()}},
-    )
+    if ObjectId.is_valid(student_id):
+        await db.users.update_one(
+            {"_id": ObjectId(student_id)},
+            {"$set": {"face_change_unlocked": False, "updated_at": datetime.utcnow()}},
+        )
     await db.student_face_enrollments.update_one(
         {"student_id": student_id},
         {"$set": {"face_change_unlocked": False, "updated_at": datetime.utcnow()}},

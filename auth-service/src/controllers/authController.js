@@ -369,6 +369,7 @@ exports.logout = async (req, res) => {
 exports.getMe = async (req, res) => {
   try {
     const user = req.user;
+    const userWithPassword = await User.findById(user._id).select('password_hash').lean();
     return res.status(200).json({
       success: true,
       user: {
@@ -385,7 +386,7 @@ exports.getMe = async (req, res) => {
         face_reference_photos: user.face_reference_photos || [],
         biometric_consent: user.biometric_consent,
         permissions: user.permissions,
-        has_password: hasUsablePassword(user),
+        has_password: hasUsablePassword(userWithPassword),
         created_at: user.created_at
       }
     });
