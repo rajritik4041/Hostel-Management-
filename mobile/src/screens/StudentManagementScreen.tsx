@@ -142,6 +142,7 @@ export const StudentManagementScreen: React.FC = () => {
 
   useEffect(() => {
     fetchStudents();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filterHostel, filterCourse, filterYear]);
 
   const requestCameraPermission = async (): Promise<boolean> => {
@@ -371,7 +372,7 @@ export const StudentManagementScreen: React.FC = () => {
       const avail = (res.data || []).filter((r: any) => r.available_beds > 0);
       setAvailableRooms(avail);
       if (avail.length > 0) setTargetRoomId(avail[0].id);
-    } catch (e) {
+    } catch {
       setAvailableRooms([]);
     }
   };
@@ -513,11 +514,11 @@ export const StudentManagementScreen: React.FC = () => {
             />
           </View>
           <TouchableOpacity
-            style={[styles.searchBtn, { backgroundColor: colors.primary }]}
+            style={[styles.searchBtn, { backgroundColor: colors.accent }]}
             activeOpacity={0.8}
             onPress={fetchStudents}
           >
-            <AppIcon name="search" size={18} color="#FFFFFF" />
+            <AppIcon name="search" size={18} color={colors.onAccent} />
           </TouchableOpacity>
         </View>
 
@@ -565,7 +566,7 @@ export const StudentManagementScreen: React.FC = () => {
 
       {/* Register Student Modal */}
       <Modal visible={createVisible} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
+        <View style={[styles.modalOverlay, { backgroundColor: colors.overlay }]}>
           <View
             style={[
               styles.modalContent,
@@ -638,8 +639,8 @@ export const StudentManagementScreen: React.FC = () => {
                     style={[
                       styles.selectChip,
                       {
-                        backgroundColor: course === c ? colors.primary : colors.surfaceSubtle,
-                        borderColor: course === c ? colors.primary : colors.border,
+                        backgroundColor: course === c ? colors.accent : colors.surfaceSubtle,
+                        borderColor: course === c ? colors.accent : colors.border,
                       },
                     ]}
                     onPress={() => {
@@ -650,7 +651,7 @@ export const StudentManagementScreen: React.FC = () => {
                       if (!validYrs.includes(academicYear)) setAcademicYear(validYrs[0]);
                     }}
                   >
-                    <Text style={[styles.selectChipText, { color: course === c ? '#FFF' : colors.textPrimary }]}>{c}</Text>
+                    <Text style={[styles.selectChipText, { color: course === c ? colors.onAccent : colors.textPrimary }]}>{c}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
@@ -663,13 +664,13 @@ export const StudentManagementScreen: React.FC = () => {
                     style={[
                       styles.selectChip,
                       {
-                        backgroundColor: academicYear === yr ? colors.primary : colors.surfaceSubtle,
-                        borderColor: academicYear === yr ? colors.primary : colors.border,
+                        backgroundColor: academicYear === yr ? colors.accent : colors.surfaceSubtle,
+                        borderColor: academicYear === yr ? colors.accent : colors.border,
                       },
                     ]}
                     onPress={() => setAcademicYear(yr)}
                   >
-                    <Text style={[styles.selectChipText, { color: academicYear === yr ? '#FFF' : colors.textPrimary }]}>{yr}</Text>
+                    <Text style={[styles.selectChipText, { color: academicYear === yr ? colors.onAccent : colors.textPrimary }]}>{yr}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
@@ -682,13 +683,13 @@ export const StudentManagementScreen: React.FC = () => {
                     style={[
                       styles.selectChip,
                       {
-                        backgroundColor: department === dept ? colors.primary : colors.surfaceSubtle,
-                        borderColor: department === dept ? colors.primary : colors.border,
+                        backgroundColor: department === dept ? colors.accent : colors.surfaceSubtle,
+                        borderColor: department === dept ? colors.accent : colors.border,
                       },
                     ]}
                     onPress={() => setDepartment(dept)}
                   >
-                    <Text style={[styles.selectChipText, { color: department === dept ? '#FFF' : colors.textPrimary }]}>{dept}</Text>
+                    <Text style={[styles.selectChipText, { color: department === dept ? colors.onAccent : colors.textPrimary }]}>{dept}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
@@ -701,13 +702,13 @@ export const StudentManagementScreen: React.FC = () => {
                     style={[
                       styles.selectChip,
                       {
-                        backgroundColor: hostelId === h.hostel_id ? colors.primary : colors.surfaceSubtle,
-                        borderColor: hostelId === h.hostel_id ? colors.primary : colors.border,
+                        backgroundColor: hostelId === h.hostel_id ? colors.accent : colors.surfaceSubtle,
+                        borderColor: hostelId === h.hostel_id ? colors.accent : colors.border,
                       },
                     ]}
                     onPress={() => setHostelId(h.hostel_id)}
                   >
-                    <Text style={[styles.selectChipText, { color: hostelId === h.hostel_id ? '#FFF' : colors.textPrimary }]}>{h.hostel_id}</Text>
+                    <Text style={[styles.selectChipText, { color: hostelId === h.hostel_id ? colors.onAccent : colors.textPrimary }]}>{h.hostel_id}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
@@ -739,7 +740,7 @@ export const StudentManagementScreen: React.FC = () => {
                       {slot.uploading ? (
                         <View style={[styles.slotImg, { justifyContent: 'center', alignItems: 'center', backgroundColor: colors.surface }]}>
                           <ActivityIndicator size="small" color={colors.primary} />
-                          <Text style={{ fontSize: 9, color: colors.primary, marginTop: 2 }}>Uploading</Text>
+                          <Text style={{ fontFamily: fontFamilies.regular, fontSize: 9, color: colors.primary, marginTop: 2 }}>Uploading</Text>
                         </View>
                       ) : slot.secureUrl ? (
                         <Image source={{ uri: slot.secureUrl }} style={styles.slotImg} />
@@ -754,7 +755,7 @@ export const StudentManagementScreen: React.FC = () => {
                       ) : (
                         <View style={[styles.slotImg, { justifyContent: 'center', alignItems: 'center', backgroundColor: colors.surface, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.border }]}>
                           <AppIcon name="user" size={18} color={colors.textMuted} />
-                          <Text style={{ fontSize: 9, color: colors.textMuted, marginTop: 2 }}>Empty</Text>
+                          <Text style={{ fontFamily: fontFamilies.regular, fontSize: 9, color: colors.textMuted, marginTop: 2 }}>Empty</Text>
                         </View>
                       )}
                       <View style={styles.slotActions}>
@@ -785,12 +786,12 @@ export const StudentManagementScreen: React.FC = () => {
                     style={[
                       styles.checkbox,
                       {
-                        borderColor: biometricConsent ? colors.primary : colors.borderDark,
-                        backgroundColor: biometricConsent ? colors.primary : 'transparent',
+                        borderColor: biometricConsent ? colors.accent : colors.borderDark,
+                        backgroundColor: biometricConsent ? colors.accent : 'transparent',
                       },
                     ]}
                   >
-                    {biometricConsent && <Text style={{ color: '#FFF', fontSize: 11, fontWeight: '900' }}>✓</Text>}
+                    {biometricConsent && <Text style={{ color: colors.onAccent, fontSize: 11, fontFamily: fontFamilies.bold }}>✓</Text>}
                   </View>
                   <Text style={[styles.consentTxt, { color: colors.textSecondary }]}>
                     Student biometric consent obtained for attendance identity verification.
@@ -806,7 +807,7 @@ export const StudentManagementScreen: React.FC = () => {
 
       {/* Student Detail Profile Modal */}
       <Modal visible={detailVisible} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
+        <View style={[styles.modalOverlay, { backgroundColor: colors.overlay }]}>
           <View style={[styles.modalContent, { backgroundColor: colors.surface }]}>
             <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
               <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
@@ -880,7 +881,7 @@ export const StudentManagementScreen: React.FC = () => {
 
       {/* Transfer Modal */}
       <Modal visible={transferVisible} animationType="fade" transparent>
-        <View style={styles.modalOverlay}>
+        <View style={[styles.modalOverlay, { backgroundColor: colors.overlay }]}>
           <View style={[styles.modalContent, { backgroundColor: colors.surface }]}>
             <Text style={[styles.modalTitle, { color: colors.textPrimary, marginBottom: 10 }]}>Transfer Student</Text>
             <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Target Hostel</Text>
@@ -891,13 +892,13 @@ export const StudentManagementScreen: React.FC = () => {
                   style={[
                     styles.selectChip,
                     {
-                      backgroundColor: targetHostel === h.hostel_id ? colors.primary : colors.surfaceSubtle,
-                      borderColor: targetHostel === h.hostel_id ? colors.primary : colors.border,
+                      backgroundColor: targetHostel === h.hostel_id ? colors.accent : colors.surfaceSubtle,
+                      borderColor: targetHostel === h.hostel_id ? colors.accent : colors.border,
                     },
                   ]}
                   onPress={() => openTransferModal(h.hostel_id)}
                 >
-                  <Text style={[styles.selectChipText, { color: targetHostel === h.hostel_id ? '#FFF' : colors.textPrimary }]}>{h.hostel_id}</Text>
+                  <Text style={[styles.selectChipText, { color: targetHostel === h.hostel_id ? colors.onAccent : colors.textPrimary }]}>{h.hostel_id}</Text>
                 </TouchableOpacity>
               ))}
             </View>
@@ -1026,7 +1027,6 @@ const styles = StyleSheet.create({
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(2, 6, 23, 0.65)',
     justifyContent: 'flex-end',
   },
   modalContent: {
@@ -1052,7 +1052,7 @@ const styles = StyleSheet.create({
   },
   closeBtn: {
     fontSize: 18,
-    fontWeight: '700',
+    fontFamily: fontFamilies.bold,
   },
   fieldLabel: {
     fontFamily: fontFamilies.semibold,

@@ -73,7 +73,7 @@ export const SuperAdminDashboardScreen: React.FC = () => {
       title: 'Staff & Approvals (Wardens / Assistants)',
       desc: 'Create, edit, approve, assign hostels & view audit logs',
       icon: 'shield',
-      tint: colors.primary,
+      tint: colors.accent,
       onPress: () => navigation.navigate('StaffManagement'),
     },
     {
@@ -94,7 +94,7 @@ export const SuperAdminDashboardScreen: React.FC = () => {
       title: 'Attendance Schedules & Reports',
       desc: 'Flexible hostel timings, overrides, daily/weekly/monthly reports',
       icon: 'calendar',
-      tint: colors.primaryLight,
+      tint: colors.info,
       onPress: () => navigation.navigate('AttendanceSchedule', {}),
     },
     {
@@ -108,7 +108,7 @@ export const SuperAdminDashboardScreen: React.FC = () => {
       title: 'Hostel Management',
       desc: 'Add hostels, edit hostel names/details & set GPS boundaries',
       icon: 'building',
-      tint: '#8B5CF6',
+      tint: colors.accentPurple,
       onPress: () => navigation.navigate('HostelList'),
     },
     {
@@ -146,20 +146,20 @@ export const SuperAdminDashboardScreen: React.FC = () => {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.accent]} />
         }
       >
         {/* Institutional Summary */}
         <SectionHeader title="Campus Overview" subtitle="Live operational metrics" />
         <View style={styles.statsRow}>
-          <StatWidget label="Hostels" value={s.total_hostels ?? 3} color={colors.primary} />
+          <StatWidget label="Hostels" value={s.total_hostels ?? 3} color={colors.accent} />
           <StatWidget label="Students" value={s.total_students ?? 0} color={colors.accent} />
           <StatWidget label="Approvals" value={s.pending_approvals ?? 0} color={colors.warning} />
         </View>
 
         <View style={styles.statsRow}>
-          <StatWidget label="Wardens" value={s.total_wardens ?? 0} color={colors.primaryLight} />
-          <StatWidget label="Assistants" value={s.total_assistants ?? 0} color="#8B5CF6" />
+          <StatWidget label="Wardens" value={s.total_wardens ?? 0} color={colors.info} />
+          <StatWidget label="Assistants" value={s.total_assistants ?? 0} color={colors.accentPurple} />
           <StatWidget label="Rooms" value={s.total_rooms ?? 0} color={colors.info} />
         </View>
 
@@ -174,7 +174,7 @@ export const SuperAdminDashboardScreen: React.FC = () => {
             label="Occupancy"
             value={`${s.occupied_beds || 0} / ${s.total_capacity || 0}`}
             subtext={`${s.available_beds || 0} Beds Free`}
-            color={colors.primary}
+            color={colors.accent}
           />
           <StatWidget
             label="Fees Collected"

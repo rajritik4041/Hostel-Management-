@@ -241,12 +241,12 @@ export const StudentMyMessScreen: React.FC = () => {
 
       {loading ? (
         <View style={styles.center}>
-          <ActivityIndicator size="large" color={colors.primary} />
+          <ActivityIndicator size="large" color={colors.accent} />
         </View>
       ) : (
         <ScrollView
           contentContainerStyle={styles.content}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} />}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.accent]} />}
         >
           {activeTab === 'overview' && (
             <>
@@ -385,29 +385,29 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   tabBar: { backgroundColor: colors.surface, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.border },
   tabPill: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, marginRight: 8, backgroundColor: colors.background },
-  tabPillActive: { backgroundColor: colors.primary },
-  tabText: { fontSize: 13, fontWeight: '600', color: colors.textSecondary },
-  tabTextActive: { color: colors.textInverse },
+  tabPillActive: { backgroundColor: colors.accent },
+  tabText: { fontSize: 13, fontFamily: fontFamilies.semibold, color: colors.textSecondary },
+  tabTextActive: { color: colors.onAccent },
   content: { padding: 14, paddingBottom: 48 },
-  sectionTitle: { fontSize: 13, fontWeight: '700', color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.7, marginTop: 12, marginBottom: 8 },
+  sectionTitle: { fontSize: 13, fontFamily: fontFamilies.bold, color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.7, marginTop: 12, marginBottom: 8 },
   card: { marginBottom: 10 },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  mealTitle: { fontSize: 16, fontWeight: '700', color: colors.textPrimary },
-  billTitle: { fontSize: 15, fontWeight: '700', color: colors.textPrimary },
-  subtext: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
+  mealTitle: { fontSize: 16, fontFamily: fontFamilies.bold, color: colors.textPrimary },
+  billTitle: { fontSize: 15, fontFamily: fontFamilies.bold, color: colors.textPrimary },
+  subtext: { fontFamily: fontFamilies.regular, fontSize: 12, color: colors.textSecondary, marginTop: 2 },
   itemsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
   itemChip: { backgroundColor: colors.background, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, borderWidth: 1, borderColor: colors.border },
-  itemText: { fontSize: 12, color: colors.textPrimary, fontWeight: '500' },
-  emptyText: { fontSize: 13, color: colors.textMuted, marginTop: 6 },
+  itemText: { fontSize: 12, color: colors.textPrimary, fontFamily: fontFamilies.medium },
+  emptyText: { fontFamily: fontFamilies.regular, fontSize: 13, color: colors.textMuted, marginTop: 6 },
   breakdownBox: { marginTop: 12, backgroundColor: colors.background, padding: 10, borderRadius: 8 },
   breakRow: { flexDirection: 'row', justifyContent: 'space-between', marginVertical: 3 },
-  breakLabel: { fontSize: 13, color: colors.textSecondary },
-  breakVal: { fontSize: 13, fontWeight: '600', color: colors.textPrimary },
+  breakLabel: { fontFamily: fontFamilies.regular, fontSize: 13, color: colors.textSecondary },
+  breakVal: { fontSize: 13, fontFamily: fontFamilies.semibold, color: colors.textPrimary },
   divider: { height: 1, backgroundColor: colors.border, marginVertical: 6 },
-  finalLabel: { fontSize: 14, fontWeight: '800', color: colors.textPrimary },
-  finalVal: { fontSize: 16, fontWeight: '800', color: colors.primary },
+  finalLabel: { fontSize: 14, fontFamily: fontFamilies.bold, color: colors.textPrimary },
+  finalVal: { fontSize: 16, fontFamily: fontFamilies.bold, color: colors.accent },
   actionsRow: { flexDirection: 'row', gap: 10, marginTop: 12 },
-  modalBackdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.6)', justifyContent: 'center', padding: 16 },
-  modalCard: { backgroundColor: colors.surface, borderRadius: 16, padding: 18 },
-  modalTitle: { fontSize: 18, fontWeight: '700', color: colors.textPrimary, marginBottom: 12 },
+  modalBackdrop: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'center', padding: 16 },
+  modalCard: { backgroundColor: colors.modalBackground, borderRadius: 16, padding: 18 },
+  modalTitle: { fontSize: 18, fontFamily: fontFamilies.bold, color: colors.textPrimary, marginBottom: 12 },
 });

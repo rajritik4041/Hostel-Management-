@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity, Alert, RefreshControl, Modal, ScrollView
 } from 'react-native';
@@ -112,7 +112,7 @@ export const FinesScreen: React.FC = () => {
       }
       const res = await mainApi.get(`/students?${params.toString()}`);
       setStudents(res.data || []);
-    } catch (e) {
+    } catch {
       setStudents([]);
     }
   };
@@ -120,6 +120,7 @@ export const FinesScreen: React.FC = () => {
   useFocusEffect(
     useCallback(() => {
       fetchFines();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [statusFilter, yearFilter])
   );
 
@@ -198,7 +199,7 @@ export const FinesScreen: React.FC = () => {
           await mainApi.post(`/fines/${fineId}/dispute`, { dispute_reason: reason });
           Alert.alert('Dispute Submitted', 'The hostel warden will review your explanation.');
           fetchFines();
-        } catch (e) {
+        } catch {
           Alert.alert('Error submitting dispute');
         }
       });
@@ -212,7 +213,7 @@ export const FinesScreen: React.FC = () => {
               await mainApi.post(`/fines/${fineId}/dispute`, { dispute_reason: 'Requested warden review from mobile app.' });
               Alert.alert('Dispute Submitted', 'The hostel warden will review your explanation.');
               fetchFines();
-            } catch (e) {
+            } catch {
               Alert.alert('Error submitting dispute');
             }
           },
@@ -257,7 +258,7 @@ export const FinesScreen: React.FC = () => {
               Issued: {item.issue_date?.substring(0, 10) || '-'} &bull; Due: {item.due_date?.substring(0, 10) || '-'}
             </Text>
             {paidAmt > 0 && (
-              <Text style={[styles.issuedText, { color: colors.success, fontWeight: '700' }]}>
+              <Text style={[styles.issuedText, { color: colors.success, fontFamily: fontFamilies.bold }]}>
                 Paid: ₹{paidAmt.toFixed(0)} &bull; Outstanding: ₹{outstanding.toFixed(0)}
               </Text>
             )}
@@ -468,43 +469,43 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   list: { paddingVertical: 10 },
   summaryWrap: { paddingHorizontal: 12, marginBottom: 8 },
   summaryRow: { flexDirection: 'row', gap: 4 },
-  summaryMeta: { fontSize: 12, color: colors.textSecondary, fontWeight: '600', textAlign: 'center', marginTop: 6 },
+  summaryMeta: { fontSize: 12, color: colors.textSecondary, fontFamily: fontFamilies.semibold, textAlign: 'center', marginTop: 6 },
   card: { padding: 16 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 },
-  category: { fontSize: 16, fontWeight: '700', color: colors.textPrimary },
-  studentName: { fontSize: 12, fontWeight: '700', color: colors.primary, marginTop: 2 },
-  desc: { fontSize: 13, color: colors.textSecondary, marginTop: 2 },
-  remarks: { fontSize: 11, color: colors.textMuted, fontStyle: 'italic', marginTop: 2 },
+  category: { fontSize: 16, fontFamily: fontFamilies.bold, color: colors.textPrimary },
+  studentName: { fontSize: 12, fontFamily: fontFamilies.bold, color: colors.primary, marginTop: 2 },
+  desc: { fontFamily: fontFamilies.regular, fontSize: 13, color: colors.textSecondary, marginTop: 2 },
+  remarks: { fontFamily: fontFamilies.regular, fontSize: 11, color: colors.textMuted, fontStyle: 'italic', marginTop: 2 },
   detailsRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginVertical: 10, backgroundColor: colors.surfaceSubtle, padding: 10, borderRadius: 8 },
-  issuedText: { fontSize: 11, color: colors.textMuted },
-  amount: { fontSize: 18, fontWeight: '800', color: colors.error, marginLeft: 8 },
+  issuedText: { fontFamily: fontFamilies.regular, fontSize: 11, color: colors.textMuted },
+  amount: { fontSize: 18, fontFamily: fontFamilies.bold, color: colors.error, marginLeft: 8 },
   actionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
   disputeBtn: { paddingVertical: 8, paddingHorizontal: 12 },
-  disputeText: { fontSize: 12, color: colors.textSecondary, fontWeight: '700' },
+  disputeText: { fontSize: 12, color: colors.textSecondary, fontFamily: fontFamilies.bold },
   payBtn: { paddingHorizontal: 20 },
   cancelBtn: { alignSelf: 'flex-end', paddingVertical: 6, paddingHorizontal: 12, borderRadius: 8, backgroundColor: colors.errorSoft },
-  cancelBtnText: { fontSize: 12, fontWeight: '700', color: colors.error },
+  cancelBtnText: { fontSize: 12, fontFamily: fontFamilies.bold, color: colors.error },
   paidReceiptBox: { backgroundColor: colors.successSoft, padding: 8, borderRadius: 8, marginTop: 4 },
-  paidText: { fontSize: 12, fontWeight: '700', color: colors.success },
+  paidText: { fontSize: 12, fontFamily: fontFamilies.bold, color: colors.success },
   emptyContainer: { alignItems: 'center', justifyContent: 'center', padding: 40 },
-  emptyIcon: { fontSize: 48, marginBottom: 12 },
-  emptyTitle: { fontSize: 16, fontWeight: '700', color: colors.textPrimary },
-  emptyDesc: { fontSize: 13, color: colors.textMuted, textAlign: 'center', marginTop: 6 },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(15,23,42,0.55)', justifyContent: 'flex-end' },
-  modalContent: { backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: '90%' },
+  emptyIcon: { fontFamily: fontFamilies.regular, fontSize: 48, marginBottom: 12 },
+  emptyTitle: { fontSize: 16, fontFamily: fontFamilies.bold, color: colors.textPrimary },
+  emptyDesc: { fontFamily: fontFamilies.regular, fontSize: 13, color: colors.textMuted, textAlign: 'center', marginTop: 6 },
+  modalOverlay: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' },
+  modalContent: { backgroundColor: colors.modalBackground, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: '90%' },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
-  modalTitle: { fontSize: 18, fontWeight: '800', color: colors.textPrimary },
-  closeBtn: { fontSize: 20, color: colors.textMuted, padding: 4 },
-  fieldLabel: { fontSize: 12, fontWeight: '700', color: colors.textSecondary, marginTop: 8, marginBottom: 4 },
+  modalTitle: { fontSize: 18, fontFamily: fontFamilies.bold, color: colors.textPrimary },
+  closeBtn: { fontFamily: fontFamilies.regular, fontSize: 20, color: colors.textMuted, padding: 4 },
+  fieldLabel: { fontSize: 12, fontFamily: fontFamilies.bold, color: colors.textSecondary, marginTop: 8, marginBottom: 4 },
   searchRow: { flexDirection: 'row', alignItems: 'center' },
   stuChip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, backgroundColor: colors.surfaceSubtle, borderWidth: 1, borderColor: colors.border },
-  stuChipActive: { backgroundColor: colors.navy, borderColor: colors.navy },
-  stuChipText: { fontSize: 12, fontWeight: '600', color: colors.textPrimary },
-  stuChipTextActive: { color: '#FFF' },
-  selectedInfo: { fontSize: 12, fontWeight: '700', color: colors.success, marginBottom: 8 },
+  stuChipActive: { backgroundColor: colors.accent, borderColor: colors.accent },
+  stuChipText: { fontSize: 12, fontFamily: fontFamilies.semibold, color: colors.textPrimary },
+  stuChipTextActive: { color: colors.onAccent },
+  selectedInfo: { fontSize: 12, fontFamily: fontFamilies.bold, color: colors.success, marginBottom: 8 },
   catGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10 },
   catChip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, backgroundColor: colors.surfaceSubtle, borderWidth: 1, borderColor: colors.border },
-  catChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  catChipText: { fontSize: 11, fontWeight: '600', color: colors.textSecondary },
-  catChipTextActive: { color: '#FFF' },
+  catChipActive: { backgroundColor: colors.accent, borderColor: colors.accent },
+  catChipText: { fontSize: 11, fontFamily: fontFamilies.semibold, color: colors.textSecondary },
+  catChipTextActive: { color: colors.onAccent },
 });

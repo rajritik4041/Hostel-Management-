@@ -19,17 +19,23 @@ export const HostelOSLogo: React.FC<HostelOSLogoProps> = ({
 }) => {
   const { colors, isDark } = useTheme();
   const useLight = lightText || isDark;
+  const brandStart = isDark ? colors.primary : colors.accent;
+  const brandEnd = isDark ? colors.primaryLight : colors.navyLight;
+  const accentColor = colors.accent;
+  const wingLight = colors.onAccent;
+  const wingSoft = colors.primary;
+  const windowPrimary = isDark ? colors.primary : colors.accent;
 
   const iconMark = (
     <Svg width={size} height={size} viewBox="0 0 64 64" fill="none">
       <Defs>
         <LinearGradient id="hosGrad" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
-          <Stop offset="0" stopColor="#3730A3" />
-          <Stop offset="1" stopColor="#6366F1" />
+          <Stop offset="0" stopColor={brandStart} />
+          <Stop offset="1" stopColor={brandEnd} />
         </LinearGradient>
         <LinearGradient id="cyanGrad" x1="16" y1="12" x2="48" y2="48" gradientUnits="userSpaceOnUse">
-          <Stop offset="0" stopColor="#22D3EE" />
-          <Stop offset="1" stopColor="#06B6D4" />
+          <Stop offset="0" stopColor={accentColor} />
+          <Stop offset="1" stopColor={colors.accentTeal} />
         </LinearGradient>
       </Defs>
 
@@ -40,7 +46,7 @@ export const HostelOSLogo: React.FC<HostelOSLogoProps> = ({
       <Circle cx="50" cy="14" r="3.5" fill="url(#cyanGrad)" />
       <Path
         d="M44 14H46.5M50 17.5V20"
-        stroke="#22D3EE"
+        stroke={accentColor}
         strokeWidth="1.8"
         strokeLinecap="round"
         opacity={0.75}
@@ -49,26 +55,26 @@ export const HostelOSLogo: React.FC<HostelOSLogoProps> = ({
       {/* Geometric twin-wing hostel building */}
       <Path
         d="M15 48V24L29 17V48H15Z"
-        fill="#FFFFFF"
+        fill={isDark ? colors.text : wingLight}
         fillOpacity={0.95}
       />
       <Path
         d="M32 48V26L49 31V48H32Z"
-        fill="#C7D2FE"
+        fill={wingSoft}
         fillOpacity={0.92}
       />
 
       {/* Smart window nodes */}
-      <Rect x="19" y="27" width="3.5" height="4" rx="1" fill="#3730A3" />
-      <Rect x="24" y="27" width="3.5" height="4" rx="1" fill="#3730A3" />
-      <Rect x="19" y="34" width="3.5" height="4" rx="1" fill="#3730A3" />
-      <Rect x="24" y="34" width="3.5" height="4" rx="1" fill="#06B6D4" />
+      <Rect x="19" y="27" width="3.5" height="4" rx="1" fill={windowPrimary} />
+      <Rect x="24" y="27" width="3.5" height="4" rx="1" fill={windowPrimary} />
+      <Rect x="19" y="34" width="3.5" height="4" rx="1" fill={windowPrimary} />
+      <Rect x="24" y="34" width="3.5" height="4" rx="1" fill={accentColor} />
 
-      <Rect x="36" y="34" width="3.5" height="4" rx="1" fill="#3730A3" />
-      <Rect x="41.5" y="34" width="3.5" height="4" rx="1" fill="#3730A3" />
+      <Rect x="36" y="34" width="3.5" height="4" rx="1" fill={windowPrimary} />
+      <Rect x="41.5" y="34" width="3.5" height="4" rx="1" fill={windowPrimary} />
 
       {/* Entrance & smart threshold bar */}
-      <Rect x="20" y="42" width="6" height="6" rx="1.2" fill="#06B6D4" />
+      <Rect x="20" y="42" width="6" height="6" rx="1.2" fill={accentColor} />
       <Rect x="12" y="48" width="40" height="3" rx="1.5" fill="url(#cyanGrad)" />
     </Svg>
   );
@@ -82,8 +88,8 @@ export const HostelOSLogo: React.FC<HostelOSLogoProps> = ({
       <View style={[styles.compactRow, style]}>
         {iconMark}
         <View style={styles.compactTextWrap}>
-          <Text style={[styles.compactTitle, { color: useLight ? '#FFFFFF' : colors.textPrimary }]}>
-            Hostel<Text style={{ color: '#06B6D4' }}>OS</Text>
+          <Text style={[styles.compactTitle, { color: useLight ? colors.text : colors.textPrimary }]}>
+            Hostel<Text style={{ color: accentColor }}>OS</Text>
           </Text>
         </View>
       </View>
@@ -93,10 +99,10 @@ export const HostelOSLogo: React.FC<HostelOSLogoProps> = ({
   return (
     <View style={[styles.fullWrap, style]}>
       {iconMark}
-      <Text style={[styles.fullTitle, { color: useLight ? '#FFFFFF' : colors.textPrimary }]}>
-        Hostel<Text style={{ color: '#06B6D4' }}>OS</Text>
+      <Text style={[styles.fullTitle, { color: useLight ? colors.text : colors.textPrimary }]}>
+        Hostel<Text style={{ color: accentColor }}>OS</Text>
       </Text>
-      <Text style={[styles.fullTagline, { color: useLight ? '#CBD5E1' : colors.textSecondary }]}>
+      <Text style={[styles.fullTagline, { color: colors.textSecondary }]}>
         Your Hostel. Smarter Management.
       </Text>
     </View>

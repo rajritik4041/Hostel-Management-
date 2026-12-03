@@ -161,8 +161,8 @@ export const SettingsScreen: React.FC = () => {
           />
           <SettingsItem
             icon="lock"
-            iconColor={colors.primaryLight}
-            iconBg={colors.primarySoft}
+            iconColor={colors.accent}
+            iconBg={colors.accentSoft}
             title={user?.has_password === false ? 'Create Login Password' : 'Change Password'}
             subtitle={
               user?.has_password === false
@@ -199,8 +199,8 @@ export const SettingsScreen: React.FC = () => {
         <AppCard style={styles.cardPad}>
           <View style={styles.themeBlock}>
             <View style={styles.themeHeaderRow}>
-              <View style={[styles.themeIconBox, { backgroundColor: colors.primarySoft }]}>
-                <AppIcon name={isDark ? 'moon' : 'sun'} size={18} color={colors.primary} />
+              <View style={[styles.themeIconBox, { backgroundColor: colors.accentSoft }]}>
+                <AppIcon name={isDark ? 'moon' : 'sun'} size={18} color={colors.accent} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.themeTitle, { color: colors.textPrimary }]}>
@@ -223,20 +223,20 @@ export const SettingsScreen: React.FC = () => {
                     style={[
                       styles.themeOption,
                       {
-                        backgroundColor: active ? colors.primarySoft : colors.surfaceSubtle,
-                        borderColor: active ? colors.primary : colors.border,
+                        backgroundColor: active ? colors.accentSoft : colors.surfaceSecondary,
+                        borderColor: active ? colors.accent : colors.border,
                       },
                     ]}
                   >
                     <AppIcon
                       name={opt.icon}
                       size={16}
-                      color={active ? colors.primary : colors.textSecondary}
+                      color={active ? colors.accent : colors.textSecondary}
                     />
                     <Text
                       style={[
                         styles.themeOptionLabel,
-                        { color: active ? colors.primary : colors.textPrimary },
+                        { color: active ? colors.accent : colors.textPrimary },
                       ]}
                     >
                       {opt.label}
@@ -431,7 +431,7 @@ export const SettingsScreen: React.FC = () => {
             variant="outline"
             size="sm"
             loading={checking}
-            leftIcon={<AppIcon name="refresh" size={15} color={colors.primary} />}
+            leftIcon={<AppIcon name="refresh" size={15} color={colors.accent} />}
             onPress={checkSystemStatus}
             style={{ marginTop: 12 }}
           />
@@ -442,7 +442,7 @@ export const SettingsScreen: React.FC = () => {
           <AppButton
             title="Log Out"
             variant="danger"
-            leftIcon={<AppIcon name="logout" size={17} color="#FFFFFF" />}
+            leftIcon={<AppIcon name="logout" size={17} color={colors.onAccent} />}
             onPress={handleLogout}
           />
         </View>
@@ -450,8 +450,8 @@ export const SettingsScreen: React.FC = () => {
 
       {/* Info Modal */}
       <Modal visible={Boolean(infoModal)} animationType="fade" transparent>
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+        <View style={[styles.modalOverlay, { backgroundColor: colors.overlay }]}>
+          <View style={[styles.modalCard, { backgroundColor: colors.modalBackground, borderColor: colors.border }]}>
             <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>{infoModal?.title}</Text>
             <Text style={[styles.modalBody, { color: colors.textSecondary }]}>{infoModal?.body}</Text>
             <AppButton title="Close" size="sm" onPress={() => setInfoModal(null)} style={{ marginTop: 14 }} />
@@ -461,7 +461,7 @@ export const SettingsScreen: React.FC = () => {
 
       {/* Create Password Modal for OAuth users */}
       <Modal visible={passwordModalVisible} animationType="fade" transparent>
-        <View style={styles.modalOverlay}>
+        <View style={[styles.modalOverlay, { backgroundColor: colors.overlay }]}>
           <View style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>Create Login Password</Text>
             <Text style={[styles.modalBody, { color: colors.textSecondary, marginBottom: 12 }]}>

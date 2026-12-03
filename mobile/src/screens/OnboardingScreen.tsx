@@ -10,24 +10,24 @@ import { HostelOSLogo } from '../components/HostelOSLogo';
 import { AppIcon, IconName } from '../components/AppIcon';
 import { fontFamilies } from '../theme/typography';
 
-const HIGHLIGHTS: Array<{ icon: IconName; title: string; desc: string; tint: string }> = [
+const HIGHLIGHTS: Array<{ icon: IconName; title: string; desc: string; tone: 'accent' | 'info' | 'success' }> = [
   {
     icon: 'map',
     title: 'Smart GPS Geofencing',
     desc: 'Four-point boundary verification ensures attendance is marked strictly inside your hostel premises.',
-    tint: '#06B6D4',
+    tone: 'accent',
   },
   {
     icon: 'qr',
     title: 'Dynamic QR & Face Biometrics',
     desc: 'Cryptographic 45-second QR codes paired with AI face verification prevent proxy attendance.',
-    tint: '#6366F1',
+    tone: 'info',
   },
   {
     icon: 'credit-card',
     title: 'Instant Fine & Fee Settlement',
     desc: 'Pay hostel dues and penalties seamlessly via Razorpay integration with verifiable receipts.',
-    tint: '#10B981',
+    tone: 'success',
   },
 ];
 
@@ -56,26 +56,30 @@ export const OnboardingScreen: React.FC = () => {
       </View>
 
       <View style={styles.features}>
-        {HIGHLIGHTS.map((item) => (
-          <View
-            key={item.title}
-            style={[
-              styles.featureCard,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-              },
-            ]}
-          >
-            <View style={[styles.iconCircle, { backgroundColor: `${item.tint}1A` }]}>
-              <AppIcon name={item.icon} size={22} color={item.tint} />
+        {HIGHLIGHTS.map((item) => {
+          const tint = item.tone === 'success' ? colors.success : colors.accent;
+          const tintBg = item.tone === 'success' ? colors.successSoft : colors.accentSoft;
+          return (
+            <View
+              key={item.title}
+              style={[
+                styles.featureCard,
+                {
+                  backgroundColor: colors.card,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <View style={[styles.iconCircle, { backgroundColor: tintBg }]}>
+                <AppIcon name={item.icon} size={22} color={tint} />
+              </View>
+              <View style={styles.featureText}>
+                <Text style={[styles.featureTitle, { color: colors.textPrimary }]}>{item.title}</Text>
+                <Text style={[styles.featureDesc, { color: colors.textSecondary }]}>{item.desc}</Text>
+              </View>
             </View>
-            <View style={styles.featureText}>
-              <Text style={[styles.featureTitle, { color: colors.textPrimary }]}>{item.title}</Text>
-              <Text style={[styles.featureDesc, { color: colors.textSecondary }]}>{item.desc}</Text>
-            </View>
-          </View>
-        ))}
+          );
+        })}
       </View>
 
       <View style={styles.footer}>

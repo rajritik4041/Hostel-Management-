@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ScrollView,  Alert } from 'react-native';
 import { useRoute, useNavigation, RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList, GeofencePoint } from '../types';
@@ -30,12 +30,13 @@ export const HostelBoundaryMapScreen: React.FC = () => {
   const hostelId = route.params.hostelId;
 
   const [points, setPoints] = useState<GeofencePoint[]>(DEFAULT_BOUNDARY_POINTS.map(p => ({ ...p })));
-  const [loading, setLoading] = useState(false);
+  const [, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
 
   useEffect(() => {
     fetchExistingBoundary();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hostelId]);
 
   const fetchExistingBoundary = async () => {
@@ -72,7 +73,7 @@ export const HostelBoundaryMapScreen: React.FC = () => {
 
     setSaving(true);
     try {
-      const res = await mainApi.put(`/attendance/boundaries/${hostelId}`, {
+      await mainApi.put(`/attendance/boundaries/${hostelId}`, {
         hostel_id: hostelId,
         points: points,
       });
@@ -210,7 +211,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   canvasTitle: {
     fontSize: 15,
-    fontWeight: '700',
+    fontFamily: fontFamilies.bold,
     color: colors.textPrimary,
   },
   perimeterDiagram: {
@@ -238,12 +239,12 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   insidePerimeterText: {
     fontSize: 11,
-    fontWeight: '800',
-    color: colors.primaryDark,
+    fontFamily: fontFamilies.bold,
+    color: colors.accent,
     letterSpacing: 0.5,
   },
   pointInPolygonRule: {
-    fontSize: 10,
+    fontFamily: fontFamilies.regular, fontSize: 10,
     color: colors.textSecondary,
     marginTop: 2,
   },
@@ -251,7 +252,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     position: 'absolute',
     top: 6,
     left: 8,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.accent,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
@@ -260,7 +261,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     position: 'absolute',
     top: 6,
     right: 8,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.accent,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
@@ -269,7 +270,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     position: 'absolute',
     bottom: 6,
     left: 8,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.accent,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
@@ -278,18 +279,18 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     position: 'absolute',
     bottom: 6,
     right: 8,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.accent,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
   },
   ptText: {
-    color: colors.textInverse,
+    color: colors.onAccent,
     fontSize: 10,
-    fontWeight: '700',
+    fontFamily: fontFamilies.bold,
   },
   mapNote: {
-    fontSize: 11,
+    fontFamily: fontFamilies.regular, fontSize: 11,
     color: colors.textMuted,
     marginTop: 10,
     lineHeight: 16,
@@ -304,11 +305,11 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   statusText: {
     fontSize: 12,
     color: colors.info,
-    fontWeight: '600',
+    fontFamily: fontFamilies.semibold,
   },
   sectionTitle: {
     fontSize: 14,
-    fontWeight: '700',
+    fontFamily: fontFamilies.bold,
     color: colors.textSecondary,
     textTransform: 'uppercase',
     letterSpacing: 0.8,
@@ -325,7 +326,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     marginBottom: 8,
   },
   ptBadge: {
-    backgroundColor: colors.primarySoft,
+    backgroundColor: colors.accentSoft,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
@@ -333,13 +334,13 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   ptNum: {
     fontSize: 11,
-    fontWeight: '800',
-    color: colors.primary,
+    fontFamily: fontFamilies.bold,
+    color: colors.accent,
   },
   ptDesc: {
     fontSize: 12,
     color: colors.textSecondary,
-    fontWeight: '500',
+    fontFamily: fontFamilies.medium,
   },
   coordRow: {
     flexDirection: 'row',

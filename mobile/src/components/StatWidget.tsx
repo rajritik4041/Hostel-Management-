@@ -18,17 +18,17 @@ export const StatWidget: React.FC<StatWidgetProps> = ({
   color,
   icon,
 }) => {
-  const { colors, isDark } = useTheme();
-  const accentColor = color || colors.primary;
+  const { colors } = useTheme();
+  const accentColor = color || colors.accent;
 
   return (
     <View
       style={[
         styles.card,
         {
-          backgroundColor: colors.surface,
+          backgroundColor: colors.card,
           borderColor: colors.border,
-          shadowColor: isDark ? '#000' : '#0F172A',
+          shadowColor: colors.shadow,
         },
       ]}
     >

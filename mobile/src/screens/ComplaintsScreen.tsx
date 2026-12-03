@@ -3,7 +3,6 @@ import { View, Text, StyleSheet, FlatList, TouchableOpacity, Modal, Alert, Refre
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList, Complaint } from '../types';
-import { useAuth } from '../contexts/AuthContext';
 import { mainApi } from '../services/api';
 import { Header } from '../components/Header';
 import { Card } from '../components/Card';
@@ -20,7 +19,6 @@ export const ComplaintsScreen: React.FC = () => {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const { user } = useAuth();
 
   const [complaints, setComplaints] = useState<Complaint[]>([]);
   const [loading, setLoading] = useState(false);
@@ -121,7 +119,7 @@ export const ComplaintsScreen: React.FC = () => {
         keyExtractor={(item) => item.id}
         renderItem={renderComplaint}
         contentContainerStyle={styles.list}
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={fetchComplaints} colors={[colors.primary]} />}
+        refreshControl={<RefreshControl refreshing={loading} onRefresh={fetchComplaints} colors={[colors.accent]} />}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
             <Text style={styles.emptyIcon}>🛠️</Text>
@@ -206,17 +204,17 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   title: {
     fontSize: 15,
-    fontWeight: '700',
+    fontFamily: fontFamilies.bold,
     color: colors.textPrimary,
   },
   categoryBadge: {
     fontSize: 12,
     color: colors.primary,
-    fontWeight: '600',
+    fontFamily: fontFamilies.semibold,
     marginTop: 2,
   },
   desc: {
-    fontSize: 13,
+    fontFamily: fontFamilies.regular, fontSize: 13,
     color: colors.textSecondary,
     lineHeight: 18,
     marginVertical: 6,
@@ -230,12 +228,12 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     marginTop: 6,
   },
   meta: {
-    fontSize: 11,
+    fontFamily: fontFamilies.regular, fontSize: 11,
     color: colors.textMuted,
   },
   assigned: {
     fontSize: 11,
-    fontWeight: '600',
+    fontFamily: fontFamilies.semibold,
     color: colors.accentTeal,
   },
   emptyContainer: {
@@ -244,27 +242,27 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     padding: 40,
   },
   emptyIcon: {
-    fontSize: 48,
+    fontFamily: fontFamilies.regular, fontSize: 48,
     marginBottom: 12,
   },
   emptyTitle: {
     fontSize: 16,
-    fontWeight: '700',
+    fontFamily: fontFamilies.bold,
     color: colors.textPrimary,
   },
   emptyDesc: {
-    fontSize: 13,
+    fontFamily: fontFamilies.regular, fontSize: 13,
     color: colors.textMuted,
     textAlign: 'center',
     marginTop: 6,
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: colors.overlay,
     justifyContent: 'flex-end',
   },
   modalContent: {
-    backgroundColor: colors.surface,
+    backgroundColor: colors.modalBackground,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     maxHeight: '85%',
@@ -278,18 +276,18 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   modalTitle: {
     fontSize: 18,
-    fontWeight: '800',
+    fontFamily: fontFamilies.bold,
     color: colors.textPrimary,
   },
   closeBtn: {
     fontSize: 18,
-    fontWeight: '700',
+    fontFamily: fontFamilies.bold,
     color: colors.textSecondary,
     padding: 4,
   },
   fieldLabel: {
     fontSize: 12,
-    fontWeight: '600',
+    fontFamily: fontFamilies.semibold,
     color: colors.textSecondary,
     textTransform: 'uppercase',
     marginBottom: 8,
@@ -310,15 +308,15 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     backgroundColor: colors.surfaceSubtle,
   },
   catChipActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
+    backgroundColor: colors.accent,
+    borderColor: colors.accent,
   },
   catText: {
     fontSize: 12,
-    fontWeight: '600',
+    fontFamily: fontFamilies.semibold,
     color: colors.textSecondary,
   },
   catTextActive: {
-    color: colors.textInverse,
+    color: colors.onAccent,
   },
 });

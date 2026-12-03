@@ -2,29 +2,29 @@ import { Platform, TextStyle } from 'react-native';
 
 export const fontFamilies = {
   regular: Platform.select({
-    android: 'SegoeUI',
-    ios: 'Segoe UI',
-    default: 'Segoe UI',
+    android: 'Poppins-Regular',
+    ios: 'Poppins-Regular',
+    default: 'Poppins-Regular',
   }) as string,
   light: Platform.select({
-    android: 'SegoeUI-Light',
-    ios: 'Segoe UI',
-    default: 'Segoe UI',
+    android: 'Poppins-Light',
+    ios: 'Poppins-Light',
+    default: 'Poppins-Light',
   }) as string,
   medium: Platform.select({
-    android: 'SegoeUI-SemiBold',
-    ios: 'Segoe UI',
-    default: 'Segoe UI',
+    android: 'Poppins-Medium',
+    ios: 'Poppins-Medium',
+    default: 'Poppins-Medium',
   }) as string,
   semibold: Platform.select({
-    android: 'SegoeUI-SemiBold',
-    ios: 'Segoe UI',
-    default: 'Segoe UI',
+    android: 'Poppins-SemiBold',
+    ios: 'Poppins-SemiBold',
+    default: 'Poppins-SemiBold',
   }) as string,
   bold: Platform.select({
-    android: 'SegoeUI-Bold',
-    ios: 'Segoe UI',
-    default: 'Segoe UI',
+    android: 'Poppins-Bold',
+    ios: 'Poppins-Bold',
+    default: 'Poppins-Bold',
   }) as string,
 };
 

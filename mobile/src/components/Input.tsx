@@ -39,8 +39,8 @@ export const AppInput: React.FC<InputProps> = ({
   const borderColor = error
     ? colors.error
     : focused
-    ? colors.primary
-    : colors.border;
+    ? colors.accent
+    : colors.inputBorder;
 
   return (
     <View style={[styles.container, containerStyle]}>
@@ -51,7 +51,7 @@ export const AppInput: React.FC<InputProps> = ({
         style={[
           styles.inputWrap,
           {
-            backgroundColor: error ? colors.errorSoft : colors.surfaceSubtle,
+            backgroundColor: error ? colors.errorSoft : colors.inputBackground,
             borderColor,
           },
         ]}

@@ -134,6 +134,7 @@ export const AttendanceScannerScreen: React.FC = () => {
 
   useEffect(() => {
     initCameraPermission();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -141,6 +142,7 @@ export const AttendanceScannerScreen: React.FC = () => {
     checkAlreadyMarked();
     checkBiometricEnrollment();
     fetchLiveGPS();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hostelId]);
 
   useEffect(() => {
@@ -567,13 +569,13 @@ export const AttendanceScannerScreen: React.FC = () => {
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 20) + 32 }]}>
         {alreadyMarkedRecord && (
           <Card style={{ backgroundColor: colors.successSoft, borderColor: colors.success, borderWidth: 1 }}>
-            <Text style={{ fontSize: 15, fontWeight: '800', color: colors.success }}>
+            <Text style={{ fontSize: 15, fontFamily: fontFamilies.bold, color: colors.success }}>
               ✓ Attendance Already Recorded
             </Text>
-            <Text style={{ fontSize: 13, color: colors.textPrimary, marginTop: 4 }}>
+            <Text style={{ fontFamily: fontFamilies.regular, fontSize: 13, color: colors.textPrimary, marginTop: 4 }}>
               Your attendance for this session has already been recorded.
             </Text>
-            <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 4, fontWeight: '600' }}>
+            <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 4, fontFamily: fontFamilies.semibold }}>
               Status: {String(alreadyMarkedRecord.status || 'present').toUpperCase()} • Date: {alreadyMarkedRecord.attendance_date || 'Today'} • Time: {alreadyMarkedRecord.marked_at_ist || ''} IST
             </Text>
           </Card>
@@ -765,39 +767,39 @@ export const AttendanceScannerScreen: React.FC = () => {
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   content: { paddingBottom: 32, paddingTop: 8 },
-  windowCard: { backgroundColor: '#0F172A', borderColor: '#334155', borderWidth: 1 },
+  windowCard: { backgroundColor: colors.primary, borderColor: colors.border, borderWidth: 1 },
   windowHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
-  windowLabel: { fontSize: 12, fontWeight: '700', color: '#94A3B8', textTransform: 'uppercase', letterSpacing: 0.5 },
-  windowHours: { fontSize: 18, fontWeight: '800', color: '#38BDF8', marginTop: 2 },
-  windowNotice: { fontSize: 12, color: '#CBD5E1', lineHeight: 16, marginTop: 4 },
+  windowLabel: { fontSize: 12, fontFamily: fontFamilies.bold, color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5 },
+  windowHours: { fontSize: 18, fontFamily: fontFamilies.bold, color: colors.accent, marginTop: 2 },
+  windowNotice: { fontFamily: fontFamilies.regular, fontSize: 12, color: colors.onPrimary, lineHeight: 16, marginTop: 4 },
   locCard: { backgroundColor: colors.surface, marginTop: 10 },
   locHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-  locTitle: { fontSize: 15, fontWeight: '700', color: colors.textPrimary },
-  locFeedback: { fontSize: 13, color: colors.textSecondary, lineHeight: 18, marginBottom: 8 },
+  locTitle: { fontSize: 15, fontFamily: fontFamilies.bold, color: colors.textPrimary },
+  locFeedback: { fontFamily: fontFamilies.regular, fontSize: 13, color: colors.textSecondary, lineHeight: 18, marginBottom: 8 },
   gpsTelemetry: { backgroundColor: colors.surfaceSubtle, padding: 8, borderRadius: 8, marginBottom: 8 },
-  telemetryText: { fontSize: 11, color: colors.textMuted, fontFamily: 'monospace' },
+  telemetryText: { fontSize: 11, color: colors.textMuted, fontFamily: fontFamilies.medium },
   simRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   simBtn: { backgroundColor: colors.surfaceSubtle, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, borderWidth: 1, borderColor: colors.border },
-  simBtnText: { fontSize: 11, color: colors.primary, fontWeight: '700' },
+  simBtnText: { fontSize: 11, color: colors.accent, fontFamily: fontFamilies.bold },
   faceCard: { backgroundColor: colors.surface, marginTop: 10, alignItems: 'stretch' },
   faceHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
-  faceTitle: { fontSize: 15, fontWeight: '700', color: colors.textPrimary },
+  faceTitle: { fontSize: 15, fontFamily: fontFamilies.bold, color: colors.textPrimary },
   cameraSection: { alignItems: 'center', paddingVertical: 8 },
-  cameraCircleWrap: { width: 220, height: 220, borderRadius: 110, overflow: 'hidden', backgroundColor: '#0F172A', position: 'relative', borderWidth: 3, borderColor: colors.primary },
+  cameraCircleWrap: { width: 220, height: 220, borderRadius: 110, overflow: 'hidden', backgroundColor: colors.navyDark, position: 'relative', borderWidth: 3, borderColor: colors.accent },
   cameraView: { width: '100%', height: '100%' },
-  cameraOverlayRing: { position: 'absolute', top: 10, left: 10, right: 10, bottom: 10, borderRadius: 100, borderWidth: 2, borderColor: 'rgba(56, 189, 248, 0.75)', borderStyle: 'dashed' },
+  cameraOverlayRing: { position: 'absolute', top: 10, left: 10, right: 10, bottom: 10, borderRadius: 100, borderWidth: 2, borderColor: colors.accent, borderStyle: 'dashed' },
   liveStatusBox: { flexDirection: 'row', alignItems: 'center', marginTop: 12, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 20, backgroundColor: colors.surfaceSubtle },
-  liveStatusTitle: { fontSize: 13, fontWeight: '700', color: colors.navy },
-  guidanceText: { fontSize: 12, color: colors.textSecondary, textAlign: 'center', marginTop: 6, paddingHorizontal: 12, lineHeight: 17 },
+  liveStatusTitle: { fontSize: 13, fontFamily: fontFamilies.bold, color: colors.textPrimary },
+  guidanceText: { fontFamily: fontFamilies.regular, fontSize: 12, color: colors.textSecondary, textAlign: 'center', marginTop: 6, paddingHorizontal: 12, lineHeight: 17 },
   verifiedSuccessBox: { alignItems: 'center', paddingVertical: 20, backgroundColor: colors.successSoft, borderRadius: 14, borderWidth: 1, borderColor: colors.success },
-  verifiedSuccessIcon: { fontSize: 36, marginBottom: 6 },
-  verifiedSuccessTitle: { fontSize: 16, fontWeight: '800', color: colors.success },
-  verifiedSuccessSub: { fontSize: 12, color: colors.textSecondary, marginTop: 4, textAlign: 'center', paddingHorizontal: 12 },
+  verifiedSuccessIcon: { fontFamily: fontFamilies.regular, fontSize: 36, marginBottom: 6 },
+  verifiedSuccessTitle: { fontSize: 16, fontFamily: fontFamilies.bold, color: colors.success },
+  verifiedSuccessSub: { fontFamily: fontFamilies.regular, fontSize: 12, color: colors.textSecondary, marginTop: 4, textAlign: 'center', paddingHorizontal: 12 },
   permBox: { padding: 16, backgroundColor: colors.surfaceSubtle, borderRadius: 12, alignItems: 'center' },
-  permTitle: { fontSize: 14, fontWeight: '700', color: colors.error },
-  permDesc: { fontSize: 12, color: colors.textSecondary, textAlign: 'center', marginTop: 4 },
+  permTitle: { fontSize: 14, fontFamily: fontFamilies.bold, color: colors.error },
+  permDesc: { fontFamily: fontFamilies.regular, fontSize: 12, color: colors.textSecondary, textAlign: 'center', marginTop: 4 },
   actionContainer: { paddingHorizontal: 16, marginTop: 12 },
-  submitBtn: { backgroundColor: colors.primary },
-  errorBannerText: { fontSize: 12, color: colors.error, textAlign: 'center', marginTop: 8, fontWeight: '600' },
-  successBannerText: { fontSize: 12, color: colors.success, textAlign: 'center', marginTop: 8, fontWeight: '600' },
+  submitBtn: { backgroundColor: colors.accent },
+  errorBannerText: { fontSize: 12, color: colors.error, textAlign: 'center', marginTop: 8, fontFamily: fontFamilies.semibold },
+  successBannerText: { fontSize: 12, color: colors.success, textAlign: 'center', marginTop: 8, fontFamily: fontFamilies.semibold },
 });

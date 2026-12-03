@@ -41,10 +41,12 @@ export const AttendanceScheduleScreen: React.FC = () => {
 
   useEffect(() => {
     loadHostelsAndSchedule();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hostelId]);
 
   useEffect(() => {
     loadReport();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hostelId, period]);
 
   const loadHostelsAndSchedule = async () => {
@@ -247,17 +249,17 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   content: { paddingBottom: 40, paddingTop: 8 },
   cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
-  sectionTitle: { fontSize: 16, fontWeight: '700', color: colors.textPrimary, marginBottom: 6 },
-  desc: { fontSize: 12, color: colors.textSecondary, lineHeight: 17, marginBottom: 12 },
+  sectionTitle: { fontSize: 16, fontFamily: fontFamilies.bold, color: colors.textPrimary, marginBottom: 6 },
+  desc: { fontFamily: fontFamilies.regular, fontSize: 12, color: colors.textSecondary, lineHeight: 17, marginBottom: 12 },
   rowGap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
   chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 10, backgroundColor: colors.surfaceSubtle, borderWidth: 1, borderColor: colors.border },
-  chipActive: { backgroundColor: colors.navy, borderColor: colors.navy },
-  chipTxt: { fontSize: 12, fontWeight: '600', color: colors.textSecondary },
-  chipTxtActive: { color: '#FFF' },
+  chipActive: { backgroundColor: colors.accent, borderColor: colors.accent },
+  chipTxt: { fontSize: 12, fontFamily: fontFamilies.semibold, color: colors.textSecondary },
+  chipTxtActive: { color: colors.onAccent },
   switchRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.border },
-  switchLabel: { fontSize: 13, fontWeight: '600', color: colors.textPrimary },
+  switchLabel: { fontSize: 13, fontFamily: fontFamilies.semibold, color: colors.textPrimary },
   statsGrid: { flexDirection: 'row', gap: 8, marginTop: 14 },
   statBox: { flex: 1, padding: 10, borderRadius: 10, alignItems: 'center' },
-  statNum: { fontSize: 18, fontWeight: '800' },
-  statLbl: { fontSize: 11, fontWeight: '600', color: colors.textSecondary, marginTop: 2 },
+  statNum: { fontSize: 18, fontFamily: fontFamilies.bold },
+  statLbl: { fontSize: 11, fontFamily: fontFamilies.semibold, color: colors.textSecondary, marginTop: 2 },
 });

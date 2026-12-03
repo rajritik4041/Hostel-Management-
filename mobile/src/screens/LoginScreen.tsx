@@ -37,7 +37,6 @@ const PORTAL_CONFIG: Record<
     idPlaceholder: string;
     cta: string;
     icon: IconName;
-    accent: string;
   }
 > = {
   student: {
@@ -49,7 +48,6 @@ const PORTAL_CONFIG: Record<
     idPlaceholder: 'REG2026001 or student@college.edu',
     cta: 'Sign In as Student',
     icon: 'user',
-    accent: '#06B6D4',
   },
   warden: {
     key: 'warden',
@@ -60,7 +58,6 @@ const PORTAL_CONFIG: Record<
     idPlaceholder: 'warden@college.edu',
     cta: 'Sign In as Warden',
     icon: 'shield',
-    accent: '#6366F1',
   },
   admin: {
     key: 'admin',
@@ -71,7 +68,6 @@ const PORTAL_CONFIG: Record<
     idPlaceholder: 'admin@college.edu',
     cta: 'Sign In as Admin',
     icon: 'building',
-    accent: '#3730A3',
   },
 };
 
@@ -279,9 +275,9 @@ export const LoginScreen: React.FC = () => {
               style={[
                 styles.portalTab,
                 isSelected && {
-                  backgroundColor: colors.surface,
+                  backgroundColor: colors.card,
                   borderColor: colors.border,
-                  shadowColor: isDark ? '#000' : '#0F172A',
+                  shadowColor: colors.shadow,
                   shadowOpacity: 0.08,
                   shadowRadius: 4,
                   shadowOffset: { width: 0, height: 2 },
@@ -292,7 +288,7 @@ export const LoginScreen: React.FC = () => {
               <AppIcon
                 name={item.icon}
                 size={15}
-                color={isSelected ? item.accent : colors.textSecondary}
+                color={isSelected ? colors.accent : colors.textSecondary}
               />
               <Text
                 style={[
@@ -312,16 +308,16 @@ export const LoginScreen: React.FC = () => {
         style={[
           styles.card,
           {
-            backgroundColor: colors.surface,
+            backgroundColor: colors.card,
             borderColor: colors.border,
-            shadowColor: isDark ? '#000' : '#0F172A',
+            shadowColor: colors.shadow,
           },
         ]}
       >
         {/* Portal Banner */}
         <View style={styles.portalHeaderRow}>
-          <View style={[styles.portalBadgeIcon, { backgroundColor: `${activePortal.accent}1A` }]}>
-            <AppIcon name={activePortal.icon} size={18} color={activePortal.accent} />
+          <View style={[styles.portalBadgeIcon, { backgroundColor: colors.accentSoft }]}>
+            <AppIcon name={activePortal.icon} size={18} color={colors.accent} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={[styles.portalTitle, { color: colors.textPrimary }]}>
@@ -371,7 +367,7 @@ export const LoginScreen: React.FC = () => {
             onPress={() => navigation.navigate('ForgotPassword')}
             activeOpacity={0.7}
           >
-            <Text style={[styles.forgotText, { color: colors.primary }]}>Forgot password?</Text>
+            <Text style={[styles.forgotText, { color: colors.accent }]}>Forgot password?</Text>
           </TouchableOpacity>
         </View>
 
@@ -420,18 +416,18 @@ export const LoginScreen: React.FC = () => {
             style={[
               styles.ssoBtn,
               {
-                backgroundColor: isDark ? '#1E293B' : '#0F172A',
-                borderColor: isDark ? colors.borderDark : '#0F172A',
+                backgroundColor: colors.navy,
+                borderColor: isDark ? colors.borderDark : colors.navy,
                 opacity: loading || oauthLoading !== null ? 0.7 : 1,
               },
             ]}
           >
             {oauthLoading === 'github' ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
+              <ActivityIndicator size="small" color={colors.textInverse} />
             ) : (
-              <GitHubGlyph size={19} color="#FFFFFF" />
+              <GitHubGlyph size={19} color={isDark ? colors.text : colors.textInverse} />
             )}
-            <Text style={[styles.ssoBtnText, { color: '#FFFFFF' }]}>
+            <Text style={[styles.ssoBtnText, { color: isDark ? colors.text : colors.textInverse }]}>
               Continue with GitHub
             </Text>
           </TouchableOpacity>
@@ -446,7 +442,7 @@ export const LoginScreen: React.FC = () => {
               New to HostelOS?
             </Text>
             <TouchableOpacity onPress={() => navigation.navigate('Register', {})} activeOpacity={0.7}>
-              <Text style={[styles.registerLink, { color: colors.primary }]}>
+              <Text style={[styles.registerLink, { color: colors.accent }]}>
                 {' '}
                 Activate Account / Register
               </Text>
@@ -462,7 +458,7 @@ export const LoginScreen: React.FC = () => {
       </View>
 
       <Modal visible={showSetPasswordModal} animationType="fade" transparent>
-        <View style={styles.modalOverlay}>
+        <View style={[styles.modalOverlay, { backgroundColor: colors.overlay }]}>
           <View style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
               Create Login Password
@@ -681,7 +677,6 @@ const styles = StyleSheet.create({
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.55)',
     justifyContent: 'center',
     padding: 20,
   },

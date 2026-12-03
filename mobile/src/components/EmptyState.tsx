@@ -43,11 +43,11 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
         },
       ]}
     >
-      <View style={[styles.illustrationWrap, { backgroundColor: colors.primarySoft }]}>
+      <View style={[styles.illustrationWrap, { backgroundColor: colors.accentSoft }]}>
         {icon || (
           <Svg width={56} height={56} viewBox="0 0 64 64" fill="none">
-            <Circle cx="32" cy="32" r="24" fill={colors.primarySoft} />
-            <Rect x="18" y="20" width="28" height="24" rx="5" stroke={colors.primary} strokeWidth="2.5" />
+            <Circle cx="32" cy="32" r="24" fill={colors.primary} />
+            <Rect x="18" y="20" width="28" height="24" rx="5" stroke={colors.accent} strokeWidth="2.5" />
             <Path d="M24 29H40M24 35H34" stroke={colors.accent} strokeWidth="2.5" strokeLinecap="round" />
           </Svg>
         )}

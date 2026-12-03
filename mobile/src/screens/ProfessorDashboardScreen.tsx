@@ -52,8 +52,8 @@ export const ProfessorDashboardScreen: React.FC = () => {
             style={styles.menuRow}
             onPress={() => navigation.navigate('NotificationCenter')}
           >
-            <View style={[styles.menuIconWrap, { backgroundColor: colors.primarySoft }]}>
-              <AppIcon name="bell" size={19} color={colors.primary} />
+            <View style={[styles.menuIconWrap, { backgroundColor: colors.accentSoft }]}>
+              <AppIcon name="bell" size={19} color={colors.accent} />
             </View>
             <View style={styles.menuText}>
               <Text style={[styles.menuTitle, { color: colors.textPrimary }]}>

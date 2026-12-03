@@ -37,7 +37,7 @@ export const MessMenuScreen: React.FC = () => {
 
   const [menu, setMenu] = useState<any>(null);
   const [selectedDay, setSelectedDay] = useState('Monday');
-  const [loading, setLoading] = useState(false);
+  const [, setLoading] = useState(true);
 
   // Edit Modal State
   const [editVisible, setEditVisible] = useState(false);
@@ -52,6 +52,7 @@ export const MessMenuScreen: React.FC = () => {
 
   useEffect(() => {
     fetchMenu();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hostelId]);
 
   const fetchMenu = async () => {
@@ -59,7 +60,7 @@ export const MessMenuScreen: React.FC = () => {
     try {
       const res = await mainApi.get(`/mess/${hostelId}`);
       setMenu(res.data);
-    } catch (e) {
+    } catch (e: any) {
       console.warn('Error fetching mess menu:', e);
     } finally {
       setLoading(false);
@@ -128,7 +129,7 @@ export const MessMenuScreen: React.FC = () => {
         comments: `${stars}-star feedback for ${selectedDay} ${meal}`,
       });
       Alert.alert('Feedback Recorded', `Thank you for rating today's ${meal}!`);
-    } catch (e) {
+    } catch {
       Alert.alert('Feedback Submitted');
     }
   };
@@ -258,25 +259,25 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   content: { paddingBottom: 32 },
   daysScroll: { paddingHorizontal: 12, paddingVertical: 12 },
   dayTab: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, marginRight: 8 },
-  dayTabActive: { backgroundColor: colors.navy, borderColor: colors.navy },
-  dayText: { fontSize: 13, fontWeight: '600', color: colors.textSecondary },
-  dayTextActive: { color: '#FFFFFF' },
+  dayTabActive: { backgroundColor: colors.accent, borderColor: colors.accent },
+  dayText: { fontSize: 13, fontFamily: fontFamilies.semibold, color: colors.textSecondary },
+  dayTextActive: { color: colors.onAccent },
   specialCard: { backgroundColor: colors.warningSoft, borderColor: colors.warning, borderWidth: 1 },
-  specialBadge: { fontSize: 11, fontWeight: '800', color: colors.warning, letterSpacing: 0.6 },
-  specialText: { fontSize: 15, fontWeight: '700', color: colors.textPrimary, marginTop: 4 },
+  specialBadge: { fontSize: 11, fontFamily: fontFamilies.bold, color: colors.warning, letterSpacing: 0.6 },
+  specialText: { fontSize: 15, fontFamily: fontFamilies.bold, color: colors.textPrimary, marginTop: 4 },
   mealCard: { padding: 16 },
   mealHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 },
-  mealTitle: { fontSize: 16, fontWeight: '700', color: colors.textPrimary },
-  timing: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
+  mealTitle: { fontSize: 16, fontFamily: fontFamilies.bold, color: colors.textPrimary },
+  timing: { fontFamily: fontFamilies.regular, fontSize: 12, color: colors.textMuted, marginTop: 2 },
   itemsList: { backgroundColor: colors.surfaceSubtle, padding: 12, borderRadius: 10, marginBottom: 12 },
-  itemText: { fontSize: 14, color: colors.textPrimary, marginVertical: 2, fontWeight: '500' },
-  emptyMealText: { fontSize: 13, color: colors.textMuted, fontStyle: 'italic' },
+  itemText: { fontSize: 14, color: colors.textPrimary, marginVertical: 2, fontFamily: fontFamilies.medium },
+  emptyMealText: { fontFamily: fontFamilies.regular, fontSize: 13, color: colors.textMuted, fontStyle: 'italic' },
   ratingRow: { flexDirection: 'row', alignItems: 'center', borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 },
-  rateLabel: { fontSize: 12, color: colors.textMuted, fontWeight: '600', marginRight: 8 },
-  star: { fontSize: 18, marginHorizontal: 4 },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(15,23,42,0.55)', justifyContent: 'flex-end' },
-  modalContent: { backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: '90%' },
+  rateLabel: { fontSize: 12, color: colors.textMuted, fontFamily: fontFamilies.semibold, marginRight: 8 },
+  star: { fontFamily: fontFamilies.regular, fontSize: 18, marginHorizontal: 4 },
+  modalOverlay: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' },
+  modalContent: { backgroundColor: colors.modalBackground, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: '90%' },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
-  modalTitle: { fontSize: 18, fontWeight: '800', color: colors.textPrimary },
-  closeBtn: { fontSize: 20, color: colors.textMuted, padding: 4 },
+  modalTitle: { fontSize: 18, fontFamily: fontFamilies.bold, color: colors.textPrimary },
+  closeBtn: { fontFamily: fontFamilies.regular, fontSize: 20, color: colors.textMuted, padding: 4 },
 });

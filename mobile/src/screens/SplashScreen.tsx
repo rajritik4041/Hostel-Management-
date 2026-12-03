@@ -61,20 +61,22 @@ export const SplashScreen: React.FC = () => {
   }, [user, isLoading, navigation]);
 
   return (
-    <View style={[styles.container, { backgroundColor: isDark ? '#0B1120' : '#0F172A' }]}>
-      <StatusBar barStyle="light-content" />
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <Animated.View
         style={[
           styles.logoContainer,
           { opacity: opacityAnim, transform: [{ scale: scaleAnim }] },
         ]}
       >
-        <HostelOSLogo variant="full" size={76} lightText />
+        <HostelOSLogo variant="full" size={76} lightText={isDark} />
       </Animated.View>
 
       <View style={styles.footer}>
         <ActivityIndicator size="small" color={colors.accent} />
-        <Text style={styles.loadingText}>Initializing HostelOS Workspace...</Text>
+        <Text style={[styles.loadingText, { color: colors.textSecondary }]}>
+          Initializing HostelOS Workspace...
+        </Text>
       </View>
     </View>
   );
@@ -98,7 +100,6 @@ const styles = StyleSheet.create({
   loadingText: {
     fontFamily: fontFamilies.regular,
     fontSize: 12,
-    color: '#94A3B8',
     marginTop: 10,
     letterSpacing: 0.3,
   },

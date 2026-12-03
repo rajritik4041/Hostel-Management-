@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { View, Text, StyleSheet, ScrollView, Alert, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Alert } from 'react-native';
 import { useRoute, useNavigation, RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList, QRTokenResponse } from '../types';
@@ -23,7 +23,6 @@ export const AttendanceQRGeneratorScreen: React.FC = () => {
 
   const [qrToken, setQrToken] = useState<QRTokenResponse | null>(null);
   const [timeLeft, setTimeLeft] = useState<number>(45);
-  const [loading, setLoading] = useState(false);
   const [report, setReport] = useState<any>(null);
 
   const timerRef = useRef<any>(null);
@@ -60,6 +59,7 @@ export const AttendanceQRGeneratorScreen: React.FC = () => {
       clearInterval(reportInterval);
       if (timerRef.current) clearInterval(timerRef.current);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId]);
 
   useEffect(() => {
@@ -76,6 +76,7 @@ export const AttendanceQRGeneratorScreen: React.FC = () => {
     }, 1000);
 
     return () => clearInterval(timerRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [qrToken?.token]);
 
   const handleCloseSession = async () => {
@@ -206,15 +207,15 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   qrTitle: {
     fontSize: 18,
-    fontWeight: '800',
+    fontFamily: fontFamilies.bold,
     color: colors.textPrimary,
   },
   qrSubtitle: {
-    fontSize: 12,
+    fontFamily: fontFamilies.regular, fontSize: 12,
     color: colors.textMuted,
   },
   timerBadge: {
-    backgroundColor: colors.primary,
+    backgroundColor: colors.accent,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 16,
@@ -223,8 +224,8 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     backgroundColor: colors.error,
   },
   timerText: {
-    color: colors.textInverse,
-    fontWeight: '800',
+    color: colors.onAccent,
+    fontFamily: fontFamilies.bold,
     fontSize: 14,
   },
   qrBox: {
@@ -244,20 +245,20 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     justifyContent: 'center',
   },
   qrSimIcon: {
-    fontSize: 48,
+    fontFamily: fontFamilies.regular, fontSize: 48,
     marginBottom: 8,
   },
   qrTokenText: {
     fontSize: 11,
-    fontFamily: 'Courier',
+    fontFamily: fontFamilies.medium,
     color: colors.textSecondary,
     textAlign: 'center',
     fontWeight: '600',
   },
   securitySeal: {
     fontSize: 9,
-    fontWeight: '800',
-    color: colors.primary,
+    fontFamily: fontFamilies.bold,
+    color: colors.accent,
     letterSpacing: 0.8,
     marginTop: 10,
     textAlign: 'center',
@@ -272,10 +273,10 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   progressBar: {
     height: '100%',
-    backgroundColor: colors.primary,
+    backgroundColor: colors.accent,
   },
   helperText: {
-    fontSize: 12,
+    fontFamily: fontFamilies.regular, fontSize: 12,
     color: colors.textMuted,
     textAlign: 'center',
     lineHeight: 16,
@@ -283,7 +284,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 14,
-    fontWeight: '700',
+    fontFamily: fontFamilies.bold,
     color: colors.textSecondary,
     textTransform: 'uppercase',
     letterSpacing: 0.8,
@@ -304,11 +305,11 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   attendeeName: {
     fontSize: 14,
-    fontWeight: '700',
+    fontFamily: fontFamilies.bold,
     color: colors.textPrimary,
   },
   attendeeReg: {
-    fontSize: 11,
+    fontFamily: fontFamilies.regular, fontSize: 11,
     color: colors.textMuted,
     marginTop: 2,
   },
@@ -317,7 +318,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     alignItems: 'center',
   },
   emptyText: {
-    fontSize: 13,
+    fontFamily: fontFamilies.regular, fontSize: 13,
     color: colors.textMuted,
   },
   actions: {

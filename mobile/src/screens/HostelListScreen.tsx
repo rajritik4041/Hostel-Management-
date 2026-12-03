@@ -259,7 +259,7 @@ export const HostelListScreen: React.FC = () => {
                 {editingHostel ? 'Edit Hostel' : 'Add New Hostel'}
               </Text>
               <TouchableOpacity onPress={() => setModalVisible(false)}>
-                <Text style={{ color: colors.textSecondary, fontSize: 18, fontWeight: '700' }}>✕</Text>
+                <Text style={{ color: colors.textSecondary, fontSize: 18, fontFamily: fontFamilies.bold }}>✕</Text>
               </TouchableOpacity>
             </View>
 
@@ -419,16 +419,16 @@ const createStyles = (colors: ThemeColors) =>
     },
     name: {
       fontSize: 16,
-      fontWeight: '700',
+      fontFamily: fontFamilies.bold,
       color: colors.textPrimary,
     },
     code: {
-      fontSize: 12,
+      fontFamily: fontFamilies.regular, fontSize: 12,
       color: colors.textSecondary,
       marginTop: 2,
     },
     address: {
-      fontSize: 12,
+      fontFamily: fontFamilies.regular, fontSize: 12,
       color: colors.textMuted,
       marginBottom: 12,
     },
@@ -445,12 +445,12 @@ const createStyles = (colors: ThemeColors) =>
     },
     statVal: {
       fontSize: 16,
-      fontWeight: '800',
+      fontFamily: fontFamilies.bold,
       color: colors.textPrimary,
     },
     statLbl: {
       fontSize: 10,
-      fontWeight: '600',
+      fontFamily: fontFamilies.semibold,
       color: colors.textSecondary,
       textTransform: 'uppercase',
       marginTop: 2,
@@ -464,7 +464,7 @@ const createStyles = (colors: ThemeColors) =>
     },
     modalOverlay: {
       flex: 1,
-      backgroundColor: 'rgba(15, 23, 42, 0.55)',
+      backgroundColor: colors.overlay,
       justifyContent: 'center',
       padding: 16,
     },

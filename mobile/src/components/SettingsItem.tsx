@@ -30,8 +30,8 @@ export const SettingsItem: React.FC<SettingsItemProps> = ({
   danger = false,
 }) => {
   const { colors } = useTheme();
-  const resolvedIconColor = danger ? colors.error : iconColor || colors.primary;
-  const resolvedIconBg = danger ? colors.errorSoft : iconBg || colors.primarySoft;
+  const resolvedIconColor = danger ? colors.error : iconColor || colors.accent;
+  const resolvedIconBg = danger ? colors.errorSoft : iconBg || colors.accentSoft;
 
   const content = (
     <View style={styles.row}>

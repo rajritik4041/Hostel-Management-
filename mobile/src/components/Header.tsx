@@ -32,7 +32,7 @@ export const AppHeader: React.FC<HeaderProps> = ({
         styles.container,
         {
           paddingTop: Math.max(insets.top, 12),
-          backgroundColor: colors.surface,
+          backgroundColor: colors.headerBackground,
           borderBottomColor: colors.border,
         },
       ]}
@@ -45,7 +45,7 @@ export const AppHeader: React.FC<HeaderProps> = ({
             activeOpacity={0.7}
             style={[
               styles.backButton,
-              { backgroundColor: colors.surfaceSubtle, borderColor: colors.border },
+              { backgroundColor: colors.surfaceSecondary, borderColor: colors.border },
             ]}
           >
             <AppIcon name="back" size={20} color={colors.textPrimary} strokeWidth={2.2} />
@@ -71,9 +71,9 @@ export const AppHeader: React.FC<HeaderProps> = ({
           <TouchableOpacity
             onPress={rightAction.onPress}
             activeOpacity={0.8}
-            style={[styles.rightButton, { backgroundColor: colors.primary }]}
+            style={[styles.rightButton, { backgroundColor: colors.accent }]}
           >
-            <Text style={[styles.rightActionText, { color: colors.textInverse }]} numberOfLines={1}>
+            <Text style={[styles.rightActionText, { color: colors.onAccent }]} numberOfLines={1}>
               {rightAction.label}
             </Text>
           </TouchableOpacity>

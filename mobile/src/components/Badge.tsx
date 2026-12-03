@@ -27,7 +27,7 @@ export const StatusBadge: React.FC<BadgeProps> = ({
       case 'danger':
         return { bg: colors.errorSoft, text: colors.error };
       case 'primary':
-        return { bg: colors.primarySoft, text: colors.primary };
+        return { bg: colors.accentSoft, text: colors.accent };
       case 'neutral':
         return { bg: colors.surfaceSubtle, text: colors.textSecondary };
       default:

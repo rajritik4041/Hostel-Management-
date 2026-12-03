@@ -1,11 +1,13 @@
 export interface ThemeColors {
-  // Brand
+  // Brand & Core Palette
   primary: string;
   primaryDark: string;
   primaryLight: string;
   primarySoft: string;
+  onPrimary: string;
   accent: string;
   accentSoft: string;
+  onAccent: string;
 
   navy: string;
   navyLight: string;
@@ -14,14 +16,27 @@ export interface ThemeColors {
   // Surfaces & Backgrounds
   background: string;
   surface: string;
+  card: string;
+  surfaceSecondary: string;
   surfaceSubtle: string;
   surfaceElevated: string;
+
+  // Component Surfaces
+  inputBackground: string;
+  inputBorder: string;
+  tabBackground: string;
+  headerBackground: string;
+  modalBackground: string;
+  disabled: string;
+  overlay: string;
+  shadow: string;
 
   // Borders & Dividers
   border: string;
   borderDark: string;
 
   // Typography
+  text: string;
   textPrimary: string;
   textSecondary: string;
   textMuted: string;
@@ -49,93 +64,127 @@ export interface ThemeColors {
   pointInactive: string;
 }
 
+/**
+ * LIGHT MODE – CRYSTAL BLUE
+ */
 export const lightColors: ThemeColors = {
-  primary: '#3730A3', // Deep Indigo
-  primaryDark: '#312E81',
-  primaryLight: '#6366F1', // Electric Violet
-  primarySoft: '#EEF2FF',
-  accent: '#06B6D4', // Cyan
-  accentSoft: '#ECFEFF',
+  primary: '#D6E9FF',
+  primaryDark: '#B8D8FF',
+  primaryLight: '#EBF4FF',
+  primarySoft: '#E5F1FF',
+  onPrimary: '#142D4E',
+  accent: '#1D4ED8',
+  accentSoft: 'rgba(29, 78, 216, 0.10)',
+  onAccent: '#FFFFFF',
 
-  navy: '#0F172A',
-  navyLight: '#1E293B',
-  navyDark: '#020617',
+  navy: '#142D4E',
+  navyLight: '#1E3F6B',
+  navyDark: '#0B1D36',
 
-  background: '#F8FAFC', // Soft Off-White
+  background: '#F0F7FF',
   surface: '#FFFFFF',
-  surfaceSubtle: '#F1F5F9',
+  card: '#FFFFFF',
+  surfaceSecondary: '#E6F1FF',
+  surfaceSubtle: '#EAF3FF',
   surfaceElevated: '#FFFFFF',
 
-  border: '#E2E8F0',
-  borderDark: '#CBD5E1',
+  inputBackground: '#F7FBFF',
+  inputBorder: '#DCE8F5',
+  tabBackground: '#FFFFFF',
+  headerBackground: '#FFFFFF',
+  modalBackground: '#FFFFFF',
+  disabled: '#DCE8F5',
+  overlay: 'rgba(20, 45, 78, 0.48)',
+  shadow: '#142D4E',
 
-  textPrimary: '#0F172A', // Deep Navy
-  textSecondary: '#64748B', // Slate
+  border: '#DCE8F5',
+  borderDark: '#C2D7EE',
+
+  text: '#142D4E',
+  textPrimary: '#142D4E',
+  textSecondary: '#64748B',
   textMuted: '#94A3B8',
   textInverse: '#FFFFFF',
 
-  success: '#10B981', // Emerald
-  successSoft: '#ECFDF5',
-  warning: '#F59E0B', // Amber
-  warningSoft: '#FFFBEB',
-  error: '#F43F5E', // Rose
-  errorSoft: '#FFF1F2',
-  info: '#06B6D4', // Cyan
-  infoSoft: '#ECFEFF',
+  success: '#059669',
+  successSoft: 'rgba(5, 150, 105, 0.10)',
+  warning: '#D97706',
+  warningSoft: 'rgba(217, 119, 6, 0.10)',
+  error: '#DC2626',
+  errorSoft: 'rgba(220, 38, 38, 0.10)',
+  info: '#1D4ED8',
+  infoSoft: 'rgba(29, 78, 216, 0.10)',
 
-  accentGold: '#F59E0B',
-  accentTeal: '#06B6D4',
-  accentPurple: '#6366F1',
+  accentGold: '#D97706',
+  accentTeal: '#0891B2',
+  accentPurple: '#1D4ED8',
 
-  polygonFill: 'rgba(99, 102, 241, 0.22)',
-  polygonStroke: '#3730A3',
-  pointActive: '#F43F5E',
-  pointInactive: '#3730A3',
+  polygonFill: 'rgba(29, 78, 216, 0.18)',
+  polygonStroke: '#1D4ED8',
+  pointActive: '#DC2626',
+  pointInactive: '#1D4ED8',
 };
 
+/**
+ * DARK MODE – OCEAN NIGHT
+ */
 export const darkColors: ThemeColors = {
-  primary: '#6366F1', // Electric Violet for crisp dark-mode contrast
-  primaryDark: '#4F46E5',
-  primaryLight: '#818CF8',
-  primarySoft: 'rgba(99, 102, 241, 0.16)',
-  accent: '#22D3EE', // Bright Cyan
-  accentSoft: 'rgba(6, 182, 212, 0.16)',
+  primary: '#0F2F4A',
+  primaryDark: '#0A2136',
+  primaryLight: '#174266',
+  primarySoft: 'rgba(15, 47, 74, 0.85)',
+  onPrimary: '#E0F2FE',
+  accent: '#22D3EE',
+  accentSoft: 'rgba(34, 211, 238, 0.14)',
+  onAccent: '#07131F',
 
-  navy: '#0F172A',
-  navyLight: '#1E293B',
-  navyDark: '#020617',
+  navy: '#0F2F4A',
+  navyLight: '#163D5E',
+  navyDark: '#07131F',
 
-  background: '#0B1120', // Deep Midnight
-  surface: '#111827', // Elevated Dark Card
-  surfaceSubtle: '#1E293B',
-  surfaceElevated: '#1F2937',
+  background: '#07131F',
+  surface: '#102438',
+  card: '#102438',
+  surfaceSecondary: '#0C1C2C',
+  surfaceSubtle: '#0D1F31',
+  surfaceElevated: '#142D45',
 
-  border: '#1F2937',
-  borderDark: '#334155',
+  inputBackground: '#0B1B2B',
+  inputBorder: '#1E3A50',
+  tabBackground: '#102438',
+  headerBackground: '#102438',
+  modalBackground: '#102438',
+  disabled: '#1E3A50',
+  overlay: 'rgba(7, 19, 31, 0.72)',
+  shadow: '#020810',
 
-  textPrimary: '#F8FAFC',
+  border: '#1E3A50',
+  borderDark: '#2A4D69',
+
+  text: '#E0F2FE',
+  textPrimary: '#E0F2FE',
   textSecondary: '#94A3B8',
   textMuted: '#64748B',
-  textInverse: '#FFFFFF',
+  textInverse: '#07131F',
 
   success: '#34D399',
-  successSoft: 'rgba(16, 185, 129, 0.16)',
+  successSoft: 'rgba(52, 211, 153, 0.14)',
   warning: '#FBBF24',
-  warningSoft: 'rgba(245, 158, 11, 0.16)',
+  warningSoft: 'rgba(251, 191, 36, 0.14)',
   error: '#FB7185',
-  errorSoft: 'rgba(244, 63, 94, 0.16)',
+  errorSoft: 'rgba(251, 113, 133, 0.14)',
   info: '#22D3EE',
-  infoSoft: 'rgba(6, 182, 212, 0.16)',
+  infoSoft: 'rgba(34, 211, 238, 0.14)',
 
   accentGold: '#FBBF24',
   accentTeal: '#22D3EE',
-  accentPurple: '#818CF8',
+  accentPurple: '#38BDF8',
 
-  polygonFill: 'rgba(99, 102, 241, 0.28)',
-  polygonStroke: '#818CF8',
+  polygonFill: 'rgba(34, 211, 238, 0.20)',
+  polygonStroke: '#22D3EE',
   pointActive: '#FB7185',
-  pointInactive: '#6366F1',
+  pointInactive: '#22D3EE',
 };
 
-// Default export alias for legacy static StyleSheets while migrating
+// Default export alias for static StyleSheet fallback
 export const colors = lightColors;

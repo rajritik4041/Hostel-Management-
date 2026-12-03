@@ -41,7 +41,7 @@ export const LeaveManagementScreen: React.FC = () => {
     try {
       const res = await mainApi.get('/leave');
       setLeaves(res.data);
-    } catch (e) {
+    } catch (e: any) {
       console.warn('Error fetching leave requests:', e);
     } finally {
       setLoading(false);
@@ -87,7 +87,7 @@ export const LeaveManagementScreen: React.FC = () => {
       });
       Alert.alert('Review Recorded', `Outpass has been ${status.toLowerCase()}.`);
       fetchLeaves();
-    } catch (e) {
+    } catch {
       Alert.alert('Error updating status');
     }
   };
@@ -157,7 +157,7 @@ export const LeaveManagementScreen: React.FC = () => {
         keyExtractor={(item) => item.id}
         renderItem={renderLeave}
         contentContainerStyle={styles.list}
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={fetchLeaves} colors={[colors.primary]} />}
+        refreshControl={<RefreshControl refreshing={loading} onRefresh={fetchLeaves} colors={[colors.accent]} />}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
             <Text style={styles.emptyIcon}>🏖️</Text>
@@ -259,16 +259,16 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   title: {
     fontSize: 16,
-    fontWeight: '700',
+    fontFamily: fontFamilies.bold,
     color: colors.textPrimary,
   },
   studentName: {
-    fontSize: 12,
+    fontFamily: fontFamilies.regular, fontSize: 12,
     color: colors.textSecondary,
     marginTop: 2,
   },
   reasonText: {
-    fontSize: 13,
+    fontFamily: fontFamilies.regular, fontSize: 13,
     color: colors.textSecondary,
     lineHeight: 18,
     marginVertical: 6,
@@ -281,11 +281,11 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   dateText: {
     fontSize: 12,
-    fontWeight: '600',
+    fontFamily: fontFamilies.semibold,
     color: colors.textPrimary,
   },
   contactText: {
-    fontSize: 11,
+    fontFamily: fontFamilies.regular, fontSize: 11,
     color: colors.textMuted,
     marginTop: 2,
   },
@@ -305,27 +305,27 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     padding: 40,
   },
   emptyIcon: {
-    fontSize: 48,
+    fontFamily: fontFamilies.regular, fontSize: 48,
     marginBottom: 12,
   },
   emptyTitle: {
     fontSize: 16,
-    fontWeight: '700',
+    fontFamily: fontFamilies.bold,
     color: colors.textPrimary,
   },
   emptyDesc: {
-    fontSize: 13,
+    fontFamily: fontFamilies.regular, fontSize: 13,
     color: colors.textMuted,
     textAlign: 'center',
     marginTop: 6,
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: colors.overlay,
     justifyContent: 'flex-end',
   },
   modalContent: {
-    backgroundColor: colors.surface,
+    backgroundColor: colors.modalBackground,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     maxHeight: '85%',
@@ -339,18 +339,18 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   modalTitle: {
     fontSize: 18,
-    fontWeight: '800',
+    fontFamily: fontFamilies.bold,
     color: colors.textPrimary,
   },
   closeBtn: {
     fontSize: 18,
-    fontWeight: '700',
+    fontFamily: fontFamilies.bold,
     color: colors.textSecondary,
     padding: 4,
   },
   fieldLabel: {
     fontSize: 12,
-    fontWeight: '600',
+    fontFamily: fontFamilies.semibold,
     color: colors.textSecondary,
     textTransform: 'uppercase',
     marginBottom: 8,
@@ -371,16 +371,16 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     backgroundColor: colors.surfaceSubtle,
   },
   typeChipActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
+    backgroundColor: colors.accent,
+    borderColor: colors.accent,
   },
   typeText: {
     fontSize: 12,
-    fontWeight: '600',
+    fontFamily: fontFamilies.semibold,
     color: colors.textSecondary,
   },
   typeTextActive: {
-    color: colors.textInverse,
+    color: colors.onAccent,
   },
   dateRow: {
     flexDirection: 'row',

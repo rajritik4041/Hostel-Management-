@@ -19,22 +19,22 @@ interface AppBottomNavigationProps {
 
 export const AppBottomNavigation: React.FC<AppBottomNavigationProps> = ({ items }) => {
   const insets = useSafeAreaInsets();
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
 
   return (
     <View
       style={[
         styles.container,
         {
-          backgroundColor: colors.surface,
+          backgroundColor: colors.tabBackground,
           borderTopColor: colors.border,
           paddingBottom: Math.max(insets.bottom, 8),
-          shadowColor: isDark ? '#000' : '#0F172A',
+          shadowColor: colors.shadow,
         },
       ]}
     >
       {items.map((item) => {
-        const tint = item.active ? colors.primary : colors.textSecondary;
+        const tint = item.active ? colors.accent : colors.textSecondary;
         return (
           <TouchableOpacity
             key={item.key}
@@ -45,7 +45,7 @@ export const AppBottomNavigation: React.FC<AppBottomNavigationProps> = ({ items 
             <View
               style={[
                 styles.iconPill,
-                item.active && { backgroundColor: colors.primarySoft },
+                item.active && { backgroundColor: colors.accentSoft },
               ]}
             >
               <AppIcon name={item.icon} size={20} color={tint} />
@@ -91,7 +91,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   label: {
-    fontSize: 11,
+    fontFamily: fontFamilies.regular, fontSize: 11,
     marginTop: 2,
   },
 });

@@ -161,12 +161,12 @@ export const FaceChangeApprovalsScreen: React.FC = () => {
                 style={[
                   styles.chip,
                   {
-                    backgroundColor: active ? colors.primary : colors.surface,
-                    borderColor: active ? colors.primary : colors.border,
+                    backgroundColor: active ? colors.accent : colors.surface,
+                    borderColor: active ? colors.accent : colors.border,
                   },
                 ]}
               >
-                <Text style={[styles.chipText, { color: active ? '#FFF' : colors.textPrimary }]}>
+                <Text style={[styles.chipText, { color: active ? colors.onAccent : colors.textPrimary }]}>
                   {st.charAt(0).toUpperCase() + st.slice(1)}
                 </Text>
               </TouchableOpacity>
@@ -189,7 +189,7 @@ export const FaceChangeApprovalsScreen: React.FC = () => {
                   },
                 ]}
               >
-                <Text style={[styles.chipText, { color: active ? '#FFF' : colors.textPrimary }]}>
+                <Text style={[styles.chipText, { color: active ? colors.onAccent : colors.textPrimary }]}>
                   {yr || 'All Years'}
                 </Text>
               </TouchableOpacity>
@@ -218,7 +218,7 @@ export const FaceChangeApprovalsScreen: React.FC = () => {
 
       {/* Detail & 6 Real-Time Photos Modal */}
       <Modal visible={Boolean(selectedReq)} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
+        <View style={[styles.modalOverlay, { backgroundColor: colors.overlay }]}>
           <View
             style={[
               styles.modalContent,
@@ -235,7 +235,7 @@ export const FaceChangeApprovalsScreen: React.FC = () => {
                 </Text>
               </View>
               <TouchableOpacity onPress={() => setSelectedReq(null)} style={{ padding: 6 }}>
-                <Text style={{ fontSize: 18, color: colors.textSecondary }}>✕</Text>
+                <Text style={{ fontFamily: fontFamilies.regular, fontSize: 18, color: colors.textSecondary }}>✕</Text>
               </TouchableOpacity>
             </View>
 
@@ -353,7 +353,6 @@ const styles = StyleSheet.create({
   auditText: { fontFamily: fontFamilies.regular, fontSize: 11, marginTop: 6 },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.55)',
     justifyContent: 'flex-end',
   },
   modalContent: {

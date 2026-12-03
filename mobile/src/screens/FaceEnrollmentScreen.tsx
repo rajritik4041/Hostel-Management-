@@ -69,6 +69,7 @@ export const FaceEnrollmentScreen: React.FC = () => {
 
   useEffect(() => {
     checkEnrollmentStatus();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
 
   const checkEnrollmentStatus = async () => {
@@ -591,7 +592,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   cardTitle: {
     fontSize: 16,
-    fontWeight: '700',
+    fontFamily: fontFamilies.bold,
     color: colors.textPrimary,
   },
   progressTrack: {
@@ -607,7 +608,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     borderRadius: 3,
   },
   consentDesc: {
-    fontSize: 13,
+    fontFamily: fontFamilies.regular, fontSize: 13,
     color: colors.textSecondary,
     lineHeight: 18,
     marginBottom: 12,
@@ -637,11 +638,11 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   checkmark: {
     color: colors.textInverse,
     fontSize: 12,
-    fontWeight: '900',
+    fontFamily: fontFamilies.bold,
   },
   checkboxLabel: {
     flex: 1,
-    fontSize: 12,
+    fontFamily: fontFamilies.regular, fontSize: 12,
     color: colors.textSecondary,
     lineHeight: 16,
   },
@@ -655,7 +656,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 14,
-    fontWeight: '700',
+    fontFamily: fontFamilies.bold,
     color: colors.textSecondary,
     textTransform: 'uppercase',
     letterSpacing: 0.8,
@@ -701,7 +702,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   imgLoaderOverlay: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(255,255,255,0.65)',
+    backgroundColor: colors.overlay,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -713,24 +714,24 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   uploadingText: {
     fontSize: 10,
-    color: colors.primary,
-    fontWeight: '600',
+    color: colors.accent,
+    fontFamily: fontFamilies.semibold,
     marginTop: 4,
   },
   angleIcon: {
-    fontSize: 32,
+    fontFamily: fontFamilies.regular, fontSize: 32,
     marginBottom: 8,
     marginTop: 12,
   },
   angleLabel: {
     fontSize: 12,
-    fontWeight: '700',
+    fontFamily: fontFamilies.bold,
     color: colors.textPrimary,
     textAlign: 'center',
     marginBottom: 4,
   },
   angleDesc: {
-    fontSize: 10,
+    fontFamily: fontFamilies.regular, fontSize: 10,
     color: colors.textMuted,
     textAlign: 'center',
     lineHeight: 14,
@@ -750,12 +751,12 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   actionChipText: {
     fontSize: 10,
-    fontWeight: '700',
-    color: colors.primary,
+    fontFamily: fontFamilies.bold,
+    color: colors.accent,
   },
   deleteChip: {
     borderColor: colors.error,
-    backgroundColor: '#FEF2F2',
+    backgroundColor: colors.errorSoft,
   },
   deleteChipText: {
     color: colors.error,
@@ -797,7 +798,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    backgroundColor: colors.overlay,
     justifyContent: 'center',
     padding: 20,
   },

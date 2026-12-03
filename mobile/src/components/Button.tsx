@@ -63,7 +63,7 @@ export const AppButton: React.FC<ButtonProps> = ({
   const hasShadow = !disabled && !isOutline && !isGhost;
 
   const bgColor = disabled
-    ? colors.borderDark
+    ? colors.disabled
     : isOutline
     ? colors.surface
     : isGhost
@@ -71,14 +71,16 @@ export const AppButton: React.FC<ButtonProps> = ({
     : isDanger
     ? colors.error
     : isSecondary
-    ? colors.primaryLight
-    : colors.primary;
+    ? colors.primary
+    : colors.accent;
 
   const textColor = disabled
     ? colors.textMuted
     : isOutline || isGhost
-    ? colors.primary
-    : colors.textInverse;
+    ? colors.accent
+    : isSecondary
+    ? colors.onPrimary
+    : colors.onAccent;
 
   const flatStyle = (StyleSheet.flatten(style) || {}) as ViewStyle;
   const wrapperLayoutStyle: ViewStyle = {
@@ -88,13 +90,11 @@ export const AppButton: React.FC<ButtonProps> = ({
     ...(flatStyle.width !== undefined ? { width: flatStyle.width } : {}),
     ...(flatStyle.alignSelf !== undefined ? { alignSelf: flatStyle.alignSelf } : {}),
   };
-  const {
-    flex: _flex,
-    flexGrow: _flexGrow,
-    flexShrink: _flexShrink,
-    alignSelf: _alignSelf,
-    ...innerStyle
-  } = flatStyle;
+  const innerStyle: Record<string, unknown> = { ...flatStyle };
+  delete innerStyle.flex;
+  delete innerStyle.flexGrow;
+  delete innerStyle.flexShrink;
+  delete innerStyle.alignSelf;
 
   return (
     <Animated.View style={[wrapperLayoutStyle, { transform: [{ scale }] }]}>
@@ -108,10 +108,10 @@ export const AppButton: React.FC<ButtonProps> = ({
           styles.button,
           size === 'sm' && styles.buttonSm,
           { backgroundColor: bgColor },
-          hasShadow ? styles.buttonShadow : styles.noShadow,
+          hasShadow ? [styles.buttonShadow, { shadowColor: colors.shadow }] : styles.noShadow,
           isOutline && {
             borderWidth: 1.5,
-            borderColor: disabled ? colors.borderDark : colors.primary,
+            borderColor: disabled ? colors.disabled : colors.accent,
           },
           innerStyle,
         ]}
@@ -151,7 +151,6 @@ const styles = StyleSheet.create({
     marginVertical: 6,
   },
   buttonShadow: {
-    shadowColor: '#3730A3',
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.14,
     shadowRadius: 6,
@@ -183,6 +182,6 @@ const styles = StyleSheet.create({
     letterSpacing: 0.2,
   },
   textSm: {
-    fontSize: 13,
+    fontFamily: fontFamilies.regular, fontSize: 13,
   },
 });

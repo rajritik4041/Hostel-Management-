@@ -34,7 +34,7 @@ export const SectionHeader: React.FC<SectionHeaderProps> = ({
       </View>
       {actionLabel && onActionPress ? (
         <TouchableOpacity onPress={onActionPress} activeOpacity={0.7}>
-          <Text style={[styles.action, { color: colors.primary }]}>{actionLabel}</Text>
+          <Text style={[styles.action, { color: colors.accent }]}>{actionLabel}</Text>
         </TouchableOpacity>
       ) : null}
     </View>

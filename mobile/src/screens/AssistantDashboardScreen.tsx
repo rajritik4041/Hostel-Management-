@@ -64,7 +64,7 @@ export const AssistantDashboardScreen: React.FC = () => {
       title: 'Attendance Schedule & Reports',
       desc: 'Configure roll call timings & view hostel reports',
       icon: 'calendar',
-      tint: colors.primary,
+      tint: colors.accent,
       onPress: () => navigation.navigate('AttendanceSchedule', { hostelId }),
     },
     {
@@ -80,7 +80,7 @@ export const AssistantDashboardScreen: React.FC = () => {
       title: 'Room & Furniture Inspection',
       desc: 'Record conditions of fans, tables, chairs, and cupboards',
       icon: 'bed',
-      tint: colors.primaryLight,
+      tint: colors.info,
       onPress: () => navigation.navigate('RoomList', { hostelId }),
     },
     {
@@ -129,7 +129,7 @@ export const AssistantDashboardScreen: React.FC = () => {
       <ScrollView
         contentContainerStyle={styles.content}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.accent]} />
         }
       >
         <AppCard>

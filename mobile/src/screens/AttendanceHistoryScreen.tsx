@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity, Modal, Alert, RefreshControl, ScrollView, Linking
 } from 'react-native';
@@ -92,6 +92,7 @@ export const AttendanceHistoryScreen: React.FC = () => {
   useFocusEffect(
     useCallback(() => {
       fetchRecords();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [period, selectedDate, selectedHostel, statusFilter, yearFilter])
   );
 
@@ -343,41 +344,41 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   reportHeader: { marginBottom: 8 },
   periodRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, marginBottom: 10 },
   periodBtn: { flex: 1, paddingVertical: 9, borderRadius: 10, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: 'center' },
-  periodBtnActive: { backgroundColor: colors.navy, borderColor: colors.navy },
-  periodTxt: { fontSize: 12, fontWeight: '700', color: colors.textSecondary },
-  periodTxtActive: { color: '#FFF' },
-  searchGoBtn: { backgroundColor: colors.primary, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 10 },
-  searchGoTxt: { color: '#FFF', fontWeight: '700', fontSize: 13 },
+  periodBtnActive: { backgroundColor: colors.accent, borderColor: colors.accent },
+  periodTxt: { fontSize: 12, fontFamily: fontFamilies.bold, color: colors.textSecondary },
+  periodTxtActive: { color: colors.onAccent },
+  searchGoBtn: { backgroundColor: colors.accent, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 10 },
+  searchGoTxt: { color: colors.onAccent, fontFamily: fontFamilies.bold, fontSize: 13 },
   filterRow: { paddingHorizontal: 16, gap: 6, marginTop: 8 },
   filterChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
-  filterChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  filterTxt: { fontSize: 11, fontWeight: '700', color: colors.textSecondary },
-  filterTxtActive: { color: '#FFF' },
+  filterChipActive: { backgroundColor: colors.accent, borderColor: colors.accent },
+  filterTxt: { fontSize: 11, fontFamily: fontFamilies.bold, color: colors.textSecondary },
+  filterTxtActive: { color: colors.onAccent },
   statsRow: { flexDirection: 'row', paddingHorizontal: 10, marginTop: 10, gap: 2 },
   exportRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, marginTop: 8 },
   exportBtn: { flex: 1, paddingVertical: 8, borderRadius: 8, backgroundColor: colors.surfaceSubtle, borderWidth: 1, borderColor: colors.border, alignItems: 'center' },
-  exportTxt: { fontSize: 12, fontWeight: '700', color: colors.navy },
+  exportTxt: { fontSize: 12, fontFamily: fontFamilies.bold, color: colors.textPrimary },
   card: { padding: 14 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-  stuTitle: { fontSize: 15, fontWeight: '700', color: colors.textPrimary, marginBottom: 2 },
-  date: { fontSize: 13, fontWeight: '600', color: colors.textSecondary },
-  time: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
+  stuTitle: { fontSize: 15, fontFamily: fontFamilies.bold, color: colors.textPrimary, marginBottom: 2 },
+  date: { fontSize: 13, fontFamily: fontFamilies.semibold, color: colors.textSecondary },
+  time: { fontFamily: fontFamilies.regular, fontSize: 12, color: colors.textMuted, marginTop: 2 },
   verificationRow: { marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.border },
-  verificationText: { fontSize: 12, color: colors.success, fontWeight: '600' },
+  verificationText: { fontSize: 12, color: colors.success, fontFamily: fontFamilies.semibold },
   correctBtn: { marginTop: 10, backgroundColor: colors.surfaceSubtle, padding: 8, borderRadius: 8, alignItems: 'center' },
-  correctText: { fontSize: 12, color: colors.primary, fontWeight: '700' },
+  correctText: { fontSize: 12, color: colors.accent, fontFamily: fontFamilies.bold },
   emptyContainer: { alignItems: 'center', justifyContent: 'center', padding: 40 },
-  emptyIcon: { fontSize: 48, marginBottom: 12 },
-  emptyTitle: { fontSize: 16, fontWeight: '700', color: colors.textPrimary },
-  emptyDesc: { fontSize: 13, color: colors.textMuted, textAlign: 'center', marginTop: 6 },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.5)', justifyContent: 'center', padding: 20 },
-  modalBox: { backgroundColor: colors.surface, borderRadius: 16, padding: 20 },
-  modalTitle: { fontSize: 18, fontWeight: '700', color: colors.textPrimary },
-  modalSub: { fontSize: 13, color: colors.textMuted, marginTop: 2, marginBottom: 12 },
+  emptyIcon: { fontFamily: fontFamilies.regular, fontSize: 48, marginBottom: 12 },
+  emptyTitle: { fontSize: 16, fontFamily: fontFamilies.bold, color: colors.textPrimary },
+  emptyDesc: { fontFamily: fontFamilies.regular, fontSize: 13, color: colors.textMuted, textAlign: 'center', marginTop: 6 },
+  modalOverlay: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'center', padding: 20 },
+  modalBox: { backgroundColor: colors.modalBackground, borderRadius: 16, padding: 20 },
+  modalTitle: { fontSize: 18, fontFamily: fontFamilies.bold, color: colors.textPrimary },
+  modalSub: { fontFamily: fontFamilies.regular, fontSize: 13, color: colors.textMuted, marginTop: 2, marginBottom: 12 },
   statusChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 },
   chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceSubtle },
-  chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  chipText: { fontSize: 12, fontWeight: '600', color: colors.textSecondary, textTransform: 'capitalize' },
-  chipTextActive: { color: '#FFFFFF' },
+  chipActive: { backgroundColor: colors.accent, borderColor: colors.accent },
+  chipText: { fontSize: 12, fontFamily: fontFamilies.semibold, color: colors.textSecondary, textTransform: 'capitalize' },
+  chipTextActive: { color: colors.onAccent },
   modalBtns: { flexDirection: 'row', gap: 10, marginTop: 8 },
 });

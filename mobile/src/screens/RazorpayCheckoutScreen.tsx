@@ -37,6 +37,7 @@ export const RazorpayCheckoutScreen: React.FC = () => {
 
   useEffect(() => {
     initiateOrder();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fineId, messBillId]);
 
   const initiateOrder = async () => {
@@ -119,7 +120,7 @@ export const RazorpayCheckoutScreen: React.FC = () => {
           <meta name="viewport" content="width=device-width, initial-scale=1.0" />
           <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
           <style>
-            body { font-family: sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; background: #0F172A; color: #fff; }
+            body { font-family: sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; background: ${colors.background}; color: ${colors.text}; }
           </style>
         </head>
         <body>
@@ -137,7 +138,7 @@ export const RazorpayCheckoutScreen: React.FC = () => {
                 email: ${safeEmail},
                 contact: ${safePhone}
               },
-              theme: { color: "#6D28D9" },
+              theme: { color: "${colors.accent}" },
               handler: function (response) {
                 window.ReactNativeWebView.postMessage(JSON.stringify({
                   event: "payment_success",
@@ -182,7 +183,7 @@ export const RazorpayCheckoutScreen: React.FC = () => {
       } else if (data.event === 'payment_dismissed') {
         setCheckoutOpen(false);
       }
-    } catch (e) {
+    } catch {
       setCheckoutOpen(false);
     }
   };
@@ -270,7 +271,7 @@ export const RazorpayCheckoutScreen: React.FC = () => {
 
       {/* Real Razorpay Checkout WebView Modal */}
       <Modal visible={checkoutOpen} animationType="slide" onRequestClose={() => setCheckoutOpen(false)}>
-        <View style={{ flex: 1, backgroundColor: '#0F172A', paddingTop: insets.top, paddingBottom: insets.bottom }}>
+        <View style={{ flex: 1, backgroundColor: colors.navyDark, paddingTop: insets.top, paddingBottom: insets.bottom }}>
           <View style={styles.webHeader}>
             <Text style={styles.webHeaderTitle}>Razorpay Secure Checkout</Text>
             <TouchableOpacity onPress={() => setCheckoutOpen(false)}>
@@ -296,24 +297,24 @@ export const RazorpayCheckoutScreen: React.FC = () => {
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.background },
-  loadingText: { marginTop: 12, fontSize: 14, color: colors.textSecondary },
+  loadingText: { marginTop: 12, fontFamily: fontFamilies.regular, fontSize: 14, color: colors.textSecondary },
   content: { paddingBottom: 24, paddingTop: 10 },
   card: { padding: 20 },
   badgeRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-  badgeLabel: { fontSize: 11, fontWeight: '800', color: colors.primary, letterSpacing: 0.8 },
-  fineTitle: { fontSize: 18, fontWeight: '700', color: colors.textPrimary, marginTop: 4 },
-  amountText: { fontSize: 32, fontWeight: '800', color: colors.navy, marginVertical: 10 },
+  badgeLabel: { fontSize: 11, fontFamily: fontFamilies.bold, color: colors.accent, letterSpacing: 0.8 },
+  fineTitle: { fontSize: 18, fontFamily: fontFamilies.bold, color: colors.textPrimary, marginTop: 4 },
+  amountText: { fontSize: 32, fontFamily: fontFamilies.bold, color: colors.textPrimary, marginVertical: 10 },
   divider: { height: 1, backgroundColor: colors.border, marginVertical: 12 },
   detailRow: { flexDirection: 'row', justifyContent: 'space-between', marginVertical: 4 },
-  detailLabel: { fontSize: 13, color: colors.textMuted, fontWeight: '600' },
-  detailVal: { fontSize: 13, color: colors.textPrimary, fontWeight: '700', maxWidth: '60%' },
+  detailLabel: { fontSize: 13, color: colors.textMuted, fontFamily: fontFamilies.semibold },
+  detailVal: { fontSize: 13, color: colors.textPrimary, fontFamily: fontFamilies.bold, maxWidth: '60%' },
   receiptCard: { marginTop: 12, backgroundColor: colors.successSoft, borderColor: colors.success, borderWidth: 1 },
-  receiptTitle: { fontSize: 14, fontWeight: '800', color: colors.success },
-  receiptNo: { fontSize: 15, fontWeight: '700', color: colors.textPrimary, marginTop: 4 },
-  receiptTime: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
+  receiptTitle: { fontSize: 14, fontFamily: fontFamilies.bold, color: colors.success },
+  receiptNo: { fontSize: 15, fontFamily: fontFamilies.bold, color: colors.textPrimary, marginTop: 4 },
+  receiptTime: { fontFamily: fontFamilies.regular, fontSize: 12, color: colors.textSecondary, marginTop: 2 },
   actionArea: { padding: 16, marginTop: 10 },
-  disclaimer: { fontSize: 11, color: colors.textMuted, textAlign: 'center', marginTop: 12, lineHeight: 16 },
-  webHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 14, backgroundColor: colors.navy },
-  webHeaderTitle: { color: '#FFF', fontSize: 15, fontWeight: '700' },
-  webCloseBtn: { color: '#CBD5E1', fontSize: 13, fontWeight: '700' },
+  disclaimer: { fontFamily: fontFamilies.regular, fontSize: 11, color: colors.textMuted, textAlign: 'center', marginTop: 12, lineHeight: 16 },
+  webHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 14, backgroundColor: colors.headerBackground, borderBottomWidth: 1, borderBottomColor: colors.border },
+  webHeaderTitle: { color: colors.textPrimary, fontSize: 15, fontFamily: fontFamilies.bold },
+  webCloseBtn: { color: colors.textSecondary, fontSize: 13, fontFamily: fontFamilies.bold },
 });

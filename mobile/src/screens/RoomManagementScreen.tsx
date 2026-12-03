@@ -63,7 +63,7 @@ export const RoomManagementScreen: React.FC = () => {
       const [roomRes, hosRes] = await Promise.all([mainApi.get(url), mainApi.get('/hostels')]);
       setRooms(roomRes.data || []);
       setHostels(hosRes.data || []);
-    } catch (e) {
+    } catch (e: any) {
       console.warn('Error fetching rooms:', e);
     } finally {
       setLoading(false);
@@ -72,6 +72,7 @@ export const RoomManagementScreen: React.FC = () => {
 
   useEffect(() => {
     fetchRooms();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filterHostel]);
 
   const openRoomModal = async (room: Room) => {
@@ -80,7 +81,7 @@ export const RoomManagementScreen: React.FC = () => {
     try {
       const occRes = await mainApi.get(`/rooms/${room.id}/occupants`);
       setOccupantsInfo(occRes.data);
-    } catch (e) {
+    } catch {
       setOccupantsInfo(null);
     }
   };
@@ -494,59 +495,59 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   filterBar: { paddingVertical: 10, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border },
   filterPill: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 18, backgroundColor: colors.surfaceSubtle },
-  filterPillActive: { backgroundColor: colors.navy },
-  filterTxt: { fontSize: 12, fontWeight: '600', color: colors.textSecondary },
-  filterTxtActive: { color: '#FFF' },
+  filterPillActive: { backgroundColor: colors.accent },
+  filterTxt: { fontSize: 12, fontFamily: fontFamilies.semibold, color: colors.textSecondary },
+  filterTxtActive: { color: colors.onAccent },
   list: { paddingVertical: 10 },
   empty: { textAlign: 'center', marginTop: 40, color: colors.textMuted },
-  emptySmall: { fontSize: 12, color: colors.textMuted, marginBottom: 8 },
+  emptySmall: { fontFamily: fontFamilies.regular, fontSize: 12, color: colors.textMuted, marginBottom: 8 },
   roomCard: { padding: 16 },
   roomHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
-  roomNumber: { fontSize: 18, fontWeight: '800', color: colors.textPrimary },
-  floorText: { fontSize: 12, color: colors.textMuted, marginTop: 1 },
+  roomNumber: { fontSize: 18, fontFamily: fontFamilies.bold, color: colors.textPrimary },
+  floorText: { fontFamily: fontFamilies.regular, fontSize: 12, color: colors.textMuted, marginTop: 1 },
   occupancyBar: { marginBottom: 8 },
-  occTxt: { fontSize: 12, fontWeight: '600', color: colors.primary },
+  occTxt: { fontSize: 12, fontFamily: fontFamilies.semibold, color: colors.accent },
   inventorySummary: { marginTop: 4 },
-  inventoryTitle: { fontSize: 12, fontWeight: '700', color: colors.textSecondary, marginBottom: 6 },
+  inventoryTitle: { fontSize: 12, fontFamily: fontFamilies.bold, color: colors.textSecondary, marginBottom: 6 },
   itemBadges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   itemTag: { backgroundColor: colors.surfaceSubtle, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: colors.border },
-  itemTagText: { fontSize: 11, color: colors.textPrimary, fontWeight: '500' },
-  moreText: { fontSize: 11, color: colors.primary, fontWeight: '700', alignSelf: 'center', marginLeft: 4 },
+  itemTagText: { fontSize: 11, color: colors.textPrimary, fontFamily: fontFamilies.medium },
+  moreText: { fontSize: 11, color: colors.accent, fontFamily: fontFamilies.bold, alignSelf: 'center', marginLeft: 4 },
   tapToInspect: { marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.border },
-  inspectText: { fontSize: 11, color: colors.primary, fontWeight: '600' },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(11, 19, 43, 0.6)', justifyContent: 'flex-end' },
-  modalContent: { backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: '88%' },
+  inspectText: { fontSize: 11, color: colors.accent, fontFamily: fontFamilies.semibold },
+  modalOverlay: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' },
+  modalContent: { backgroundColor: colors.modalBackground, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: '88%' },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
-  modalTitle: { fontSize: 20, fontWeight: '800', color: colors.textPrimary },
-  modalSubtitle: { fontSize: 12, color: colors.textMuted },
+  modalTitle: { fontSize: 20, fontFamily: fontFamilies.bold, color: colors.textPrimary },
+  modalSubtitle: { fontFamily: fontFamilies.regular, fontSize: 12, color: colors.textMuted },
   closeBtn: { padding: 6 },
-  closeText: { fontSize: 20, color: colors.textMuted },
+  closeText: { fontFamily: fontFamilies.regular, fontSize: 20, color: colors.textMuted },
   invList: { marginBottom: 16 },
   roomActionsRow: { flexDirection: 'row', gap: 10, marginBottom: 14 },
   sectionBox: { backgroundColor: colors.surfaceSubtle, padding: 12, borderRadius: 12, marginBottom: 14 },
-  sectionHeading: { fontSize: 14, fontWeight: '800', color: colors.navy, marginBottom: 8 },
+  sectionHeading: { fontSize: 14, fontFamily: fontFamilies.bold, color: colors.textPrimary, marginBottom: 8 },
   occupantRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.border },
-  occName: { fontSize: 13, fontWeight: '700', color: colors.textPrimary },
-  occMeta: { fontSize: 11, color: colors.textSecondary, marginTop: 2 },
+  occName: { fontSize: 13, fontFamily: fontFamilies.bold, color: colors.textPrimary },
+  occMeta: { fontFamily: fontFamilies.regular, fontSize: 11, color: colors.textSecondary, marginTop: 2 },
   removeOccBtn: { backgroundColor: colors.errorSoft, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6 },
-  removeOccTxt: { fontSize: 11, fontWeight: '700', color: colors.error },
+  removeOccTxt: { fontSize: 11, fontFamily: fontFamilies.bold, color: colors.error },
   invSectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-  addItemBtn: { backgroundColor: colors.primarySoft, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 },
-  addItemTxt: { fontSize: 12, fontWeight: '700', color: colors.primary },
+  addItemBtn: { backgroundColor: colors.accentSoft, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 },
+  addItemTxt: { fontSize: 12, fontFamily: fontFamilies.bold, color: colors.accent },
   invItemRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border },
   invDetails: { flex: 1 },
-  invName: { fontSize: 14, fontWeight: '700', color: colors.textPrimary },
-  invRemarks: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
-  invDate: { fontSize: 10, color: colors.textMuted, marginTop: 2 },
+  invName: { fontSize: 14, fontFamily: fontFamilies.bold, color: colors.textPrimary },
+  invRemarks: { fontFamily: fontFamilies.regular, fontSize: 12, color: colors.textSecondary, marginTop: 2 },
+  invDate: { fontFamily: fontFamilies.regular, fontSize: 10, color: colors.textMuted, marginTop: 2 },
   invAction: { alignItems: 'flex-end' },
   editBtn: { backgroundColor: colors.primarySoft, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6 },
-  editText: { fontSize: 11, fontWeight: '700', color: colors.primary },
+  editText: { fontSize: 11, fontFamily: fontFamilies.bold, color: colors.primary },
   conditionBox: { backgroundColor: colors.surface, margin: 20, borderRadius: 20, padding: 20, elevation: 6 },
-  conditionTitle: { fontSize: 18, fontWeight: '800', color: colors.textPrimary, marginBottom: 10 },
+  conditionTitle: { fontSize: 18, fontFamily: fontFamilies.bold, color: colors.textPrimary, marginBottom: 10 },
   conditionsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
   condChip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, borderWidth: 1, borderColor: colors.borderDark, backgroundColor: colors.surfaceSubtle },
   condChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  condText: { fontSize: 12, fontWeight: '600', color: colors.textPrimary },
+  condText: { fontSize: 12, fontFamily: fontFamilies.semibold, color: colors.textPrimary },
   condTextActive: { color: colors.textInverse },
   modalBtnRow: { flexDirection: 'row', gap: 10, marginTop: 10 },
 });

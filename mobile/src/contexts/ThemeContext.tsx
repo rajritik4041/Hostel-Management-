@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
-import { useColorScheme, StatusBar } from 'react-native';
+import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
+import { useColorScheme, StatusBar, View } from 'react-native';
 import { lightColors, darkColors, ThemeColors } from '../theme/colors';
 import { authStorage } from '../services/authStorage';
 
@@ -22,19 +22,29 @@ const ThemeContext = createContext<ThemeContextValue>({
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const systemScheme = useColorScheme();
   const [themeMode, setThemeModeState] = useState<ThemeMode>('system');
+  const [isThemeReady, setIsThemeReady] = useState(false);
 
   useEffect(() => {
-    authStorage.getThemeMode().then((saved) => {
-      if (saved === 'light' || saved === 'dark' || saved === 'system') {
-        setThemeModeState(saved);
-      }
-    });
+    let mounted = true;
+    authStorage
+      .getThemeMode()
+      .then((saved) => {
+        if (mounted && (saved === 'light' || saved === 'dark' || saved === 'system')) {
+          setThemeModeState(saved);
+        }
+      })
+      .finally(() => {
+        if (mounted) setIsThemeReady(true);
+      });
+    return () => {
+      mounted = false;
+    };
   }, []);
 
-  const setThemeMode = (mode: ThemeMode) => {
+  const setThemeMode = useCallback((mode: ThemeMode) => {
     setThemeModeState(mode);
     authStorage.setThemeMode(mode);
-  };
+  }, []);
 
   const isDark = useMemo(() => {
     if (themeMode === 'system') {
@@ -45,8 +55,17 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const activeColors = isDark ? darkColors : lightColors;
 
+  const value = useMemo(
+    () => ({ themeMode, isDark, colors: activeColors, setThemeMode }),
+    [themeMode, isDark, activeColors, setThemeMode]
+  );
+
+  if (!isThemeReady) {
+    return <View style={{ flex: 1, backgroundColor: activeColors.background }} />;
+  }
+
   return (
-    <ThemeContext.Provider value={{ themeMode, isDark, colors: activeColors, setThemeMode }}>
+    <ThemeContext.Provider value={value}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       {children}
     </ThemeContext.Provider>

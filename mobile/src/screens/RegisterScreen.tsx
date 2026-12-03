@@ -75,10 +75,10 @@ export const RegisterScreen: React.FC = () => {
             </View>
           ) : null}
 
-          <View style={[styles.infoBox, { backgroundColor: colors.primarySoft, borderColor: colors.primaryLight }]}>
+          <View style={[styles.infoBox, { backgroundColor: colors.primarySoft, borderColor: colors.borderDark }]}>
             <View style={styles.infoTitleRow}>
-              <AppIcon name="shield" size={16} color={colors.primary} />
-              <Text style={[styles.infoTitle, { color: colors.primary }]}>Pre-Approved Roster</Text>
+              <AppIcon name="shield" size={16} color={colors.accent} />
+              <Text style={[styles.infoTitle, { color: colors.accent }]}>Pre-Approved Roster</Text>
             </View>
             <Text style={[styles.infoDesc, { color: colors.textSecondary }]}>
               Only students and staff with pre-approved records in the college administrative roster can activate their HostelOS accounts.
@@ -109,7 +109,7 @@ export const RegisterScreen: React.FC = () => {
             onPress={() => setEmail('student.rahul@college.edu')}
             style={[styles.hintBtn, { backgroundColor: colors.surfaceSubtle }]}
           >
-            <Text style={[styles.hintText, { color: colors.primary }]}>
+            <Text style={[styles.hintText, { color: colors.accent }]}>
               Use Sample Approved Email: student.rahul@college.edu
             </Text>
           </TouchableOpacity>
@@ -120,7 +120,7 @@ export const RegisterScreen: React.FC = () => {
             Already activated?
           </Text>
           <TouchableOpacity onPress={() => navigation.navigate('Login')}>
-            <Text style={[styles.loginLink, { color: colors.primary }]}> Sign In</Text>
+            <Text style={[styles.loginLink, { color: colors.accent }]}> Sign In</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>

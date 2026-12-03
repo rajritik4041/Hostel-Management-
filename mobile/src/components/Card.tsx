@@ -16,9 +16,9 @@ export const AppCard: React.FC<CardProps> = ({ children, style, elevated = false
       style={[
         styles.card,
         {
-          backgroundColor: elevated ? colors.surfaceElevated : colors.surface,
+          backgroundColor: elevated ? colors.surfaceElevated : colors.card,
           borderColor: colors.border,
-          shadowColor: isDark ? '#000000' : '#0F172A',
+          shadowColor: colors.shadow,
           shadowOpacity: isDark ? 0.25 : 0.05,
         },
         style,

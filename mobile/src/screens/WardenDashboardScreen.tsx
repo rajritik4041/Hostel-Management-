@@ -85,7 +85,7 @@ export const WardenDashboardScreen: React.FC = () => {
       title: 'Student Directory & Biometrics',
       desc: 'Register students, 6 face photos, room transfers & dues',
       icon: 'users',
-      tint: colors.primary,
+      tint: colors.accent,
       onPress: () => navigation.navigate('StudentManagement', { hostelId }),
     },
     {
@@ -113,7 +113,7 @@ export const WardenDashboardScreen: React.FC = () => {
       title: 'Leave & Outpass Approvals',
       desc: `${data?.pending_leave_requests || 0} requests awaiting review`,
       icon: 'calendar',
-      tint: colors.primaryLight,
+      tint: colors.info,
       onPress: () => navigation.navigate('LeaveList'),
     },
     {
@@ -127,7 +127,7 @@ export const WardenDashboardScreen: React.FC = () => {
       title: 'Attendance Reports & Audit',
       desc: 'Audit roll calls, review flags, export attendance logs',
       icon: 'activity',
-      tint: '#8B5CF6',
+      tint: colors.accentPurple,
       onPress: () => navigation.navigate('AttendanceHistory', { hostelId }),
     },
     {
@@ -158,7 +158,7 @@ export const WardenDashboardScreen: React.FC = () => {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.accent]} />
         }
       >
         {/* Roll Call Card */}

@@ -64,10 +64,10 @@ export const ProfileScreen: React.FC = () => {
       <ScrollView contentContainerStyle={styles.content}>
         <AppCard style={styles.card}>
           <View style={styles.avatarRow}>
-            <View style={[styles.avatarContainer, { borderColor: colors.primary }]}>
+            <View style={[styles.avatarContainer, { borderColor: colors.accent }]}>
               <Image source={{ uri: profilePhoto }} style={styles.avatarImage} />
               <View style={[styles.verifiedDot, { backgroundColor: colors.success, borderColor: colors.surface }]}>
-                <AppIcon name="check" size={11} color="#FFFFFF" strokeWidth={3} />
+                <AppIcon name="check" size={11} color={colors.onAccent} strokeWidth={3} />
               </View>
             </View>
             <View style={styles.headerInfo}>
@@ -102,11 +102,11 @@ export const ProfileScreen: React.FC = () => {
                   key={item.id}
                   style={[
                     styles.photoThumbCard,
-                    { borderColor: item.isPrimary ? colors.primary : colors.border },
+                    { borderColor: item.isPrimary ? colors.accent : colors.border },
                   ]}
                 >
                   <Image source={{ uri: photoUri }} style={styles.thumbImage} />
-                  <View style={styles.thumbTag}>
+                  <View style={[styles.thumbTag, { backgroundColor: colors.overlay }]}>
                     <Text style={styles.thumbTagText}>{item.isPrimary ? '★ Profile' : `#${item.id}`}</Text>
                   </View>
                 </View>
@@ -223,7 +223,6 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: 'rgba(15, 23, 42, 0.72)',
     paddingVertical: 3,
     alignItems: 'center',
   },

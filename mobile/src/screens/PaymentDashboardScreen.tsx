@@ -43,6 +43,7 @@ export const PaymentDashboardScreen: React.FC = () => {
 
   useEffect(() => {
     fetchAll();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [period]);
 
   const handleRefund = (tx: any) => {
@@ -104,7 +105,7 @@ export const PaymentDashboardScreen: React.FC = () => {
         data={report?.transactions || []}
         keyExtractor={(item) => item.id}
         renderItem={renderTx}
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={fetchAll} colors={[colors.primary]} />}
+        refreshControl={<RefreshControl refreshing={loading} onRefresh={fetchAll} colors={[colors.accent]} />}
         contentContainerStyle={{ paddingBottom: 40 }}
         ListHeaderComponent={
           <View>
@@ -149,23 +150,23 @@ export const PaymentDashboardScreen: React.FC = () => {
 
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
-  gatewayCard: { marginTop: 10, borderLeftWidth: 4, borderLeftColor: colors.primary },
-  gwTitle: { fontSize: 15, fontWeight: '700', color: colors.textPrimary },
-  gwSub: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
+  gatewayCard: { marginTop: 10, borderLeftWidth: 4, borderLeftColor: colors.accent },
+  gwTitle: { fontSize: 15, fontFamily: fontFamilies.bold, color: colors.textPrimary },
+  gwSub: { fontFamily: fontFamilies.regular, fontSize: 12, color: colors.textSecondary, marginTop: 2 },
   periodRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, marginVertical: 10 },
   periodChip: { flex: 1, paddingVertical: 8, borderRadius: 10, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: 'center' },
-  periodChipActive: { backgroundColor: colors.navy, borderColor: colors.navy },
-  periodTxt: { fontSize: 12, fontWeight: '700', color: colors.textSecondary },
-  periodTxtActive: { color: '#FFF' },
+  periodChipActive: { backgroundColor: colors.accent, borderColor: colors.accent },
+  periodTxt: { fontSize: 12, fontFamily: fontFamilies.bold, color: colors.textSecondary },
+  periodTxtActive: { color: colors.onAccent },
   statsRow: { flexDirection: 'row', paddingHorizontal: 12, gap: 4 },
-  sectionTitle: { fontSize: 14, fontWeight: '800', color: colors.textSecondary, marginHorizontal: 16, marginTop: 14, marginBottom: 6, textTransform: 'uppercase' },
+  sectionTitle: { fontSize: 14, fontFamily: fontFamilies.bold, color: colors.textSecondary, marginHorizontal: 16, marginTop: 14, marginBottom: 6, textTransform: 'uppercase' },
   txCard: { marginHorizontal: 16, marginTop: 8 },
   txRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  txName: { fontSize: 15, fontWeight: '700', color: colors.textPrimary },
-  txMeta: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
-  txId: { fontSize: 11, color: colors.textMuted, marginTop: 2 },
-  txAmt: { fontSize: 16, fontWeight: '800', color: colors.textPrimary },
+  txName: { fontSize: 15, fontFamily: fontFamilies.bold, color: colors.textPrimary },
+  txMeta: { fontFamily: fontFamilies.regular, fontSize: 12, color: colors.textSecondary, marginTop: 2 },
+  txId: { fontFamily: fontFamilies.regular, fontSize: 11, color: colors.textMuted, marginTop: 2 },
+  txAmt: { fontSize: 16, fontFamily: fontFamilies.bold, color: colors.textPrimary },
   refundBtn: { marginTop: 10, paddingVertical: 7, borderRadius: 8, backgroundColor: colors.warningSoft, alignItems: 'center', borderWidth: 1, borderColor: colors.warning },
-  refundBtnTxt: { fontSize: 12, fontWeight: '700', color: colors.warning },
+  refundBtnTxt: { fontSize: 12, fontFamily: fontFamilies.bold, color: colors.warning },
   empty: { textAlign: 'center', marginTop: 30, color: colors.textMuted },
 });

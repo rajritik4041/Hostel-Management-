@@ -226,9 +226,9 @@ export const VerifyOtpScreen: React.FC = () => {
                           styles.photoCard,
                           {
                             borderColor: active
-                              ? colors.primary
-                              : isProfile
                               ? colors.accent
+                              : isProfile
+                              ? colors.success
                               : colors.border,
                           },
                         ]}
@@ -239,7 +239,7 @@ export const VerifyOtpScreen: React.FC = () => {
                         activeOpacity={0.8}
                       >
                         <Image source={{ uri: photoUri }} style={styles.photoThumbnail} />
-                        <View style={styles.photoOverlay}>
+                        <View style={[styles.photoOverlay, { backgroundColor: colors.overlay }]}>
                           <Text style={styles.photoNumber}>
                             {isProfile ? '★ Profile' : `#${idx + 1}`}
                           </Text>
@@ -256,7 +256,7 @@ export const VerifyOtpScreen: React.FC = () => {
                     { backgroundColor: colors.surface, borderColor: colors.border },
                   ]}
                 >
-                  <Text style={[styles.activeStepTitle, { color: colors.primary }]}>
+                  <Text style={[styles.activeStepTitle, { color: colors.accent }]}>
                     {PHOTO_STEPS[activePhotoIdx].title}
                   </Text>
                   <Text style={[styles.activeStepDesc, { color: colors.textSecondary }]}>
@@ -270,12 +270,12 @@ export const VerifyOtpScreen: React.FC = () => {
                   style={[
                     styles.checkbox,
                     {
-                      borderColor: consent ? colors.primary : colors.borderDark,
-                      backgroundColor: consent ? colors.primary : 'transparent',
+                      borderColor: consent ? colors.accent : colors.borderDark,
+                      backgroundColor: consent ? colors.accent : 'transparent',
                     },
                   ]}
                 >
-                  {consent ? <Text style={styles.checkmark}>✓</Text> : null}
+                  {consent ? <Text style={[styles.checkmark, { color: colors.onAccent }]}>✓</Text> : null}
                 </View>
                 <Text style={[styles.consentText, { color: colors.textSecondary }]}>
                   I consent to face verification for hostel attendance within the fixed roll call window.
@@ -299,7 +299,7 @@ export const VerifyOtpScreen: React.FC = () => {
               <Text
                 style={[
                   styles.resendLink,
-                  { color: cooldown > 0 ? colors.textMuted : colors.primary },
+                  { color: cooldown > 0 ? colors.textMuted : colors.accent },
                 ]}
               >
                 {cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend Code'}
@@ -382,7 +382,6 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: 'rgba(15, 23, 42, 0.72)',
     paddingVertical: 3,
     alignItems: 'center',
   },
@@ -428,7 +427,7 @@ const styles = StyleSheet.create({
   checkmark: {
     color: '#FFFFFF',
     fontSize: 13,
-    fontWeight: '700',
+    fontFamily: fontFamilies.bold,
   },
   consentText: {
     flex: 1,

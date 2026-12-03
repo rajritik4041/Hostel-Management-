@@ -1,5 +1,6 @@
 import React from 'react';
 import Svg, { Path, Circle, Rect, Polyline, Line } from 'react-native-svg';
+import { useTheme } from '../contexts/ThemeContext';
 
 export type IconName =
   | 'back'
@@ -48,11 +49,13 @@ interface AppIconProps {
 export const AppIcon: React.FC<AppIconProps> = ({
   name,
   size = 20,
-  color = '#64748B',
+  color,
   strokeWidth = 2,
 }) => {
+  const { colors } = useTheme();
+  const resolvedColor = color || colors.textSecondary;
   const common = {
-    stroke: color,
+    stroke: resolvedColor,
     strokeWidth,
     strokeLinecap: 'round' as const,
     strokeLinejoin: 'round' as const,

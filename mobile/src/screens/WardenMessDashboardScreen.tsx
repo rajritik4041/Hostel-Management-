@@ -66,6 +66,7 @@ export const WardenMessDashboardScreen: React.FC = () => {
   useFocusEffect(
     useCallback(() => {
       loadAll();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [hostelId])
   );
 
@@ -181,11 +182,11 @@ export const WardenMessDashboardScreen: React.FC = () => {
       </View>
 
       {loading ? (
-        <View style={styles.center}><ActivityIndicator size="large" color={colors.primary} /></View>
+        <View style={styles.center}><ActivityIndicator size="large" color={colors.accent} /></View>
       ) : (
         <ScrollView
           contentContainerStyle={styles.content}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} />}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.accent]} />}
         >
           {tab === 'overview' && (
             <>
@@ -354,18 +355,18 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   tabBar: { backgroundColor: colors.surface, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.border },
   tabPill: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, marginRight: 8, backgroundColor: colors.background },
-  tabPillActive: { backgroundColor: colors.primary },
-  tabText: { fontSize: 13, fontWeight: '600', color: colors.textSecondary },
-  tabTextActive: { color: colors.textInverse },
+  tabPillActive: { backgroundColor: colors.accent },
+  tabText: { fontSize: 13, fontFamily: fontFamilies.semibold, color: colors.textSecondary },
+  tabTextActive: { color: colors.onAccent },
   content: { padding: 14, paddingBottom: 48 },
   statsRow: { flexDirection: 'row', gap: 8, marginBottom: 8 },
-  sectionTitle: { fontSize: 13, fontWeight: '700', color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.7, marginTop: 12, marginBottom: 8 },
+  sectionTitle: { fontSize: 13, fontFamily: fontFamilies.bold, color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.7, marginTop: 12, marginBottom: 8 },
   card: { marginBottom: 10 },
-  cardTitle: { fontSize: 15, fontWeight: '700', color: colors.textPrimary },
-  subtext: { fontSize: 12, color: colors.textSecondary, marginTop: 3 },
+  cardTitle: { fontSize: 15, fontFamily: fontFamilies.bold, color: colors.textPrimary },
+  subtext: { fontFamily: fontFamilies.regular, fontSize: 12, color: colors.textSecondary, marginTop: 3 },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   rowGap: { flexDirection: 'row', gap: 10, marginTop: 10 },
   chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, marginRight: 8 },
-  chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  chipText: { fontSize: 12, fontWeight: '600', color: colors.textPrimary },
+  chipActive: { backgroundColor: colors.accent, borderColor: colors.accent },
+  chipText: { fontSize: 12, fontFamily: fontFamilies.semibold, color: colors.textPrimary },
 });

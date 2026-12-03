@@ -24,22 +24,24 @@ import { AppIcon, IconName } from '../components/AppIcon';
 import { AppBottomNavigation } from '../components/AppBottomNavigation';
 import { fontFamilies } from '../theme/typography';
 
+type TileTone = 'error' | 'accent' | 'warning' | 'success' | 'info';
+
 const SERVICE_TILES: Array<{
   title: string;
   subtitle: string;
   icon: IconName;
-  tint: string;
+  tone: TileTone;
   route: keyof RootStackParamList;
   params?: any;
 }> = [
-  { title: 'Fines & Dues', subtitle: 'Settle via Razorpay', icon: 'credit-card', tint: '#F43F5E', route: 'FinesList' },
-  { title: 'Outpass / Leave', subtitle: 'Apply & track', icon: 'calendar', tint: '#6366F1', route: 'LeaveList' },
-  { title: 'Complaints', subtitle: 'Maintenance desk', icon: 'alert', tint: '#F59E0B', route: 'ComplaintsList' },
-  { title: 'My Mess', subtitle: 'Billing & meals', icon: 'utensils', tint: '#10B981', route: 'StudentMyMess' },
-  { title: 'Mess Menu', subtitle: 'Weekly schedule', icon: 'file-text', tint: '#06B6D4', route: 'MessMenu' },
-  { title: 'Face Identity', subtitle: '6-angle biometrics', icon: 'camera', tint: '#3730A3', route: 'FaceEnrollment' },
-  { title: 'Notices', subtitle: 'Campus circulars', icon: 'bell', tint: '#8B5CF6', route: 'NotificationCenter' },
-  { title: 'My Profile', subtitle: 'ID & room details', icon: 'user', tint: '#0EA5E9', route: 'Profile' },
+  { title: 'Fines & Dues', subtitle: 'Settle via Razorpay', icon: 'credit-card', tone: 'error', route: 'FinesList' },
+  { title: 'Outpass / Leave', subtitle: 'Apply & track', icon: 'calendar', tone: 'accent', route: 'LeaveList' },
+  { title: 'Complaints', subtitle: 'Maintenance desk', icon: 'alert', tone: 'warning', route: 'ComplaintsList' },
+  { title: 'My Mess', subtitle: 'Billing & meals', icon: 'utensils', tone: 'success', route: 'StudentMyMess' },
+  { title: 'Mess Menu', subtitle: 'Weekly schedule', icon: 'file-text', tone: 'info', route: 'MessMenu' },
+  { title: 'Face Identity', subtitle: '6-angle biometrics', icon: 'camera', tone: 'accent', route: 'FaceEnrollment' },
+  { title: 'Notices', subtitle: 'Campus circulars', icon: 'bell', tone: 'info', route: 'NotificationCenter' },
+  { title: 'My Profile', subtitle: 'ID & room details', icon: 'user', tone: 'accent', route: 'Profile' },
 ];
 
 export const StudentDashboardScreen: React.FC = () => {
@@ -93,17 +95,19 @@ export const StudentDashboardScreen: React.FC = () => {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.accent]} />
         }
       >
         {/* Welcome & Resident Profile Card */}
         <AppCard style={styles.profileCard}>
           <View style={styles.profileRow}>
-            <View style={[styles.avatar, { backgroundColor: colors.primary }]}>
+            <View style={[styles.avatar, { backgroundColor: colors.accent }]}>
               {user?.profile_photo_url ? (
                 <Image source={{ uri: user.profile_photo_url }} style={styles.avatarImage} />
               ) : (
-                <Text style={styles.avatarText}>{user?.full_name?.charAt(0) || 'S'}</Text>
+                <Text style={[styles.avatarText, { color: colors.onAccent }]}>
+                  {user?.full_name?.charAt(0) || 'S'}
+                </Text>
               )}
             </View>
             <View style={styles.profileDetails}>
@@ -125,7 +129,7 @@ export const StudentDashboardScreen: React.FC = () => {
             styles.attendanceCard,
             {
               borderLeftWidth: 4,
-              borderLeftColor: isTodayMarked ? colors.success : colors.primary,
+              borderLeftColor: isTodayMarked ? colors.success : colors.accent,
             },
           ]}
         >
@@ -134,7 +138,7 @@ export const StudentDashboardScreen: React.FC = () => {
               <AppIcon
                 name={isTodayMarked ? 'check-circle' : 'qr'}
                 size={18}
-                color={isTodayMarked ? colors.success : colors.primary}
+                color={isTodayMarked ? colors.success : colors.accent}
               />
               <Text style={[styles.bannerTitle, { color: colors.textPrimary }]}>
                 Today's Attendance Roll Call
@@ -171,8 +175,8 @@ export const StudentDashboardScreen: React.FC = () => {
             label="Attendance Rate"
             value={`${dashboardData?.monthly_attendance_percentage ?? 95}%`}
             subtext="Target: 85% Min"
-            color={colors.primary}
-            icon={<AppIcon name="activity" size={16} color={colors.primary} />}
+            color={colors.accent}
+            icon={<AppIcon name="activity" size={16} color={colors.accent} />}
           />
           <StatWidget
             label="Pending Fines"
@@ -203,33 +207,42 @@ export const StudentDashboardScreen: React.FC = () => {
           subtitle="Everything you need, one platform"
         />
         <View style={styles.grid}>
-          {SERVICE_TILES.map((tile) => (
-            <TouchableOpacity
-              key={tile.title}
-              activeOpacity={0.78}
-              style={[
-                styles.gridItem,
-                { backgroundColor: colors.surface, borderColor: colors.border },
-              ]}
-              onPress={() => {
-                if (tile.route === 'MessMenu') {
-                  navigation.navigate('MessMenu', { hostelId });
-                } else {
-                  navigation.navigate(tile.route as any);
-                }
-              }}
-            >
-              <View style={[styles.tileIconWrap, { backgroundColor: `${tile.tint}1A` }]}>
-                <AppIcon name={tile.icon} size={20} color={tile.tint} />
-              </View>
-              <Text style={[styles.gridLabel, { color: colors.textPrimary }]} numberOfLines={1}>
-                {tile.title}
-              </Text>
-              <Text style={[styles.gridSub, { color: colors.textSecondary }]} numberOfLines={1}>
-                {tile.subtitle}
-              </Text>
-            </TouchableOpacity>
-          ))}
+          {SERVICE_TILES.map((tile) => {
+            const tileColors = {
+              error: { fg: colors.error, bg: colors.errorSoft },
+              warning: { fg: colors.warning, bg: colors.warningSoft },
+              success: { fg: colors.success, bg: colors.successSoft },
+              info: { fg: colors.info, bg: colors.infoSoft },
+              accent: { fg: colors.accent, bg: colors.accentSoft },
+            }[tile.tone];
+            return (
+              <TouchableOpacity
+                key={tile.title}
+                activeOpacity={0.78}
+                style={[
+                  styles.gridItem,
+                  { backgroundColor: colors.card, borderColor: colors.border },
+                ]}
+                onPress={() => {
+                  if (tile.route === 'MessMenu') {
+                    navigation.navigate('MessMenu', { hostelId });
+                  } else {
+                    navigation.navigate(tile.route as any);
+                  }
+                }}
+              >
+                <View style={[styles.tileIconWrap, { backgroundColor: tileColors.bg }]}>
+                  <AppIcon name={tile.icon} size={20} color={tileColors.fg} />
+                </View>
+                <Text style={[styles.gridLabel, { color: colors.textPrimary }]} numberOfLines={1}>
+                  {tile.title}
+                </Text>
+                <Text style={[styles.gridSub, { color: colors.textSecondary }]} numberOfLines={1}>
+                  {tile.subtitle}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
         </View>
       </ScrollView>
 
@@ -306,7 +319,6 @@ const styles = StyleSheet.create({
   avatarText: {
     fontFamily: fontFamilies.bold,
     fontSize: 20,
-    color: '#FFFFFF',
   },
   profileDetails: {
     flex: 1,
