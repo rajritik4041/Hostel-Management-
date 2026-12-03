@@ -19,6 +19,7 @@ import { authApi, mainApi } from '../services/api';
 import { AppHeader } from '../components/Header';
 import { AppCard } from '../components/Card';
 import { AppButton } from '../components/Button';
+import { AppInput } from '../components/Input';
 import { StatusBadge } from '../components/Badge';
 import { SectionHeader } from '../components/SectionHeader';
 import { SettingsItem } from '../components/SettingsItem';
@@ -36,13 +37,17 @@ const THEME_OPTIONS: Array<{ mode: ThemeMode; label: string; desc: string; icon:
 
 export const SettingsScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const { user, logout } = useAuth();
+  const { user, logout, setPassword } = useAuth();
   const { themeMode, setThemeMode, colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
 
   const [authStatus, setAuthStatus] = useState<ServiceStatus>('checking');
   const [attendanceStatus, setAttendanceStatus] = useState<ServiceStatus>('checking');
   const [dbStatus, setDbStatus] = useState<ServiceStatus>('checking');
+  const [passwordModalVisible, setPasswordModalVisible] = useState(false);
+  const [newPwd, setNewPwd] = useState('');
+  const [confirmPwd, setConfirmPwd] = useState('');
+  const [pwdSaving, setPwdSaving] = useState(false);
   const [lastChecked, setLastChecked] = useState<string>('Checking now...');
   const [checking, setChecking] = useState(false);
 
@@ -158,9 +163,19 @@ export const SettingsScreen: React.FC = () => {
             icon="lock"
             iconColor={colors.primaryLight}
             iconBg={colors.primarySoft}
-            title="Change Password"
-            subtitle="Reset or update your login credentials"
-            onPress={() => navigation.navigate('ForgotPassword')}
+            title={user?.has_password === false ? 'Create Login Password' : 'Change Password'}
+            subtitle={
+              user?.has_password === false
+                ? 'Set a password for email + password login'
+                : 'Reset or update your login credentials'
+            }
+            onPress={() => {
+              if (user?.has_password === false) {
+                setPasswordModalVisible(true);
+              } else {
+                navigation.navigate('ForgotPassword');
+              }
+            }}
           />
           <SettingsItem
             icon="shield"
@@ -440,6 +455,67 @@ export const SettingsScreen: React.FC = () => {
             <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>{infoModal?.title}</Text>
             <Text style={[styles.modalBody, { color: colors.textSecondary }]}>{infoModal?.body}</Text>
             <AppButton title="Close" size="sm" onPress={() => setInfoModal(null)} style={{ marginTop: 14 }} />
+          </View>
+        </View>
+      </Modal>
+
+      {/* Create Password Modal for OAuth users */}
+      <Modal visible={passwordModalVisible} animationType="fade" transparent>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>Create Login Password</Text>
+            <Text style={[styles.modalBody, { color: colors.textSecondary, marginBottom: 12 }]}>
+              Add a password so you can also log in using your email and password.
+            </Text>
+            <AppInput
+              label="New Password (min 8 chars)"
+              value={newPwd}
+              onChangeText={setNewPwd}
+              placeholder="Enter password"
+              secureTextEntry
+              showPasswordToggle
+            />
+            <AppInput
+              label="Confirm Password"
+              value={confirmPwd}
+              onChangeText={setConfirmPwd}
+              placeholder="Re-enter password"
+              secureTextEntry
+              showPasswordToggle
+            />
+            <AppButton
+              title="Save Password"
+              loading={pwdSaving}
+              onPress={async () => {
+                if (!newPwd || newPwd.length < 8) {
+                  Alert.alert('Weak Password', 'Password must be at least 8 characters long.');
+                  return;
+                }
+                if (newPwd !== confirmPwd) {
+                  Alert.alert('Mismatch', 'Passwords do not match.');
+                  return;
+                }
+                setPwdSaving(true);
+                const res = await setPassword(newPwd);
+                setPwdSaving(false);
+                if (res.success) {
+                  setPasswordModalVisible(false);
+                  setNewPwd('');
+                  setConfirmPwd('');
+                  Alert.alert('Success', res.message || 'Password saved! You can now log in with email & password.');
+                } else {
+                  Alert.alert('Error', res.message || 'Could not save password.');
+                }
+              }}
+              style={{ marginTop: 8 }}
+            />
+            <AppButton
+              title="Cancel"
+              size="sm"
+              variant="outline"
+              onPress={() => setPasswordModalVisible(false)}
+              style={{ marginTop: 8 }}
+            />
           </View>
         </View>
       </Modal>

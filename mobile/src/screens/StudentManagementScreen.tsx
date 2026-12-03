@@ -18,7 +18,7 @@ import { useRoute, useNavigation, RouteProp } from '@react-navigation/native';
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RootStackParamList } from '../types';
-import { mainApi } from '../services/api';
+import { mainApi, authApi } from '../services/api';
 import { useTheme } from '../contexts/ThemeContext';
 import { AppHeader } from '../components/Header';
 import { AppCard } from '../components/Card';
@@ -86,6 +86,11 @@ export const StudentManagementScreen: React.FC = () => {
   const [fullName, setFullName] = useState('');
   const [regNo, setRegNo] = useState('');
   const [email, setEmail] = useState('');
+  const [emailOtp, setEmailOtp] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
+  const [emailVerified, setEmailVerified] = useState(false);
+  const [otpSending, setOtpSending] = useState(false);
+  const [otpVerifying, setOtpVerifying] = useState(false);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [phone, setPhone] = useState('');
@@ -232,9 +237,56 @@ export const StudentManagementScreen: React.FC = () => {
     }
   };
 
+  const handleSendStudentOtp = async () => {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      Alert.alert('Invalid Email', 'Please enter a valid official email address first.');
+      return;
+    }
+    setOtpSending(true);
+    try {
+      const res = await authApi.post('/send-email-otp', {
+        email: cleanEmail,
+        purpose: 'student_creation',
+      });
+      setOtpSent(true);
+      setEmailVerified(false);
+      Alert.alert('OTP Sent', res.data?.message || 'Verification code sent to the student email.');
+    } catch (e: any) {
+      Alert.alert('OTP Failed', e.response?.data?.message || 'Could not send verification code.');
+    } finally {
+      setOtpSending(false);
+    }
+  };
+
+  const handleVerifyStudentOtp = async () => {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!emailOtp.trim() || emailOtp.trim().length < 6) {
+      Alert.alert('Invalid OTP', 'Please enter the 6-digit verification code sent to the email.');
+      return;
+    }
+    setOtpVerifying(true);
+    try {
+      const res = await authApi.post('/verify-email-otp', {
+        email: cleanEmail,
+        otp: emailOtp.trim(),
+      });
+      setEmailVerified(true);
+      Alert.alert('Email Verified', res.data?.message || 'Student email verified successfully.');
+    } catch (e: any) {
+      Alert.alert('Verification Failed', e.response?.data?.message || 'Invalid or expired OTP.');
+    } finally {
+      setOtpVerifying(false);
+    }
+  };
+
   const handleCreateStudent = async () => {
     if (!fullName.trim() || !regNo.trim() || !email.trim()) {
       Alert.alert('Required Fields', 'Full Name, Registration Number, and Official Email are required.');
+      return;
+    }
+    if (!emailVerified) {
+      Alert.alert('Email Verification Required', 'Please send and verify the OTP on the student email before registering.');
       return;
     }
     if (!password || password.length < 8) {
@@ -287,6 +339,9 @@ export const StudentManagementScreen: React.FC = () => {
       setFullName('');
       setRegNo('');
       setEmail('');
+      setEmailOtp('');
+      setOtpSent(false);
+      setEmailVerified(false);
       setPassword('');
       setConfirmPassword('');
       setPhotoSlots(createEmptySlots());
@@ -526,7 +581,51 @@ export const StudentManagementScreen: React.FC = () => {
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24 }}>
               <AppInput label="Full Name *" value={fullName} onChangeText={setFullName} placeholder="e.g. Aarav Sharma" />
               <AppInput label="Registration Number *" value={regNo} onChangeText={setRegNo} placeholder="e.g. 2026CS104" />
-              <AppInput label="Official Email *" value={email} onChangeText={setEmail} placeholder="aarav@college.edu" keyboardType="email-address" autoCapitalize="none" />
+              <AppInput
+                label="Official Email *"
+                value={email}
+                onChangeText={(txt) => {
+                  setEmail(txt);
+                  if (otpSent || emailVerified) {
+                    setOtpSent(false);
+                    setEmailVerified(false);
+                    setEmailOtp('');
+                  }
+                }}
+                placeholder="aarav@college.edu"
+                keyboardType="email-address"
+                autoCapitalize="none"
+              />
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+                <AppButton
+                  title={emailVerified ? 'Email Verified ✓' : otpSent ? 'Resend OTP' : 'Send Email OTP'}
+                  onPress={handleSendStudentOtp}
+                  loading={otpSending}
+                  disabled={emailVerified}
+                  variant={emailVerified ? 'secondary' : 'outline'}
+                  style={{ flex: 1 }}
+                />
+              </View>
+              {otpSent && !emailVerified ? (
+                <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10, marginBottom: 12 }}>
+                  <View style={{ flex: 1 }}>
+                    <AppInput
+                      label="Enter 6-Digit Email OTP *"
+                      value={emailOtp}
+                      onChangeText={setEmailOtp}
+                      placeholder="123456"
+                      keyboardType="number-pad"
+                      maxLength={6}
+                      containerStyle={{ marginVertical: 0 }}
+                    />
+                  </View>
+                  <AppButton
+                    title="Verify"
+                    onPress={handleVerifyStudentOtp}
+                    loading={otpVerifying}
+                  />
+                </View>
+              ) : null}
               <AppInput label="Student Password * (min 8 chars)" value={password} onChangeText={setPassword} placeholder="Create login password" secureTextEntry showPasswordToggle />
               <AppInput label="Confirm Password *" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Re-enter password" secureTextEntry showPasswordToggle />
               <AppInput label="Phone Number" value={phone} onChangeText={setPhone} placeholder="+91 9876543210" keyboardType="phone-pad" />

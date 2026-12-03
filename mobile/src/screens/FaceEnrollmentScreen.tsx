@@ -10,6 +10,8 @@ import {
   Platform,
   Image,
   ActivityIndicator,
+  Modal,
+  TextInput,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -56,6 +58,12 @@ export const FaceEnrollmentScreen: React.FC = () => {
   const [consentGranted, setConsentGranted] = useState(true);
   const [capturedAssets, setCapturedAssets] = useState<Record<number, AssetState>>({});
   const [enrolled, setEnrolled] = useState(false);
+  const [faceLocked, setFaceLocked] = useState(false);
+  const [faceChangeUnlocked, setFaceChangeUnlocked] = useState(false);
+  const [latestRequest, setLatestRequest] = useState<any>(null);
+  const [requestModalVisible, setRequestModalVisible] = useState(false);
+  const [requestReason, setRequestReason] = useState('');
+  const [submittingRequest, setSubmittingRequest] = useState(false);
   const [fetchingStatus, setFetchingStatus] = useState(true);
   const [loading, setLoading] = useState(false);
 
@@ -91,7 +99,11 @@ export const FaceEnrollmentScreen: React.FC = () => {
         }
       }
       setCapturedAssets(restored);
-      setEnrolled(Boolean(res.data?.enrolled) && serverPhotos.length === 6);
+      const isEnrolled = Boolean(res.data?.enrolled) && serverPhotos.length === 6;
+      setEnrolled(isEnrolled);
+      setFaceLocked(Boolean(res.data?.face_locked));
+      setFaceChangeUnlocked(Boolean(res.data?.face_change_unlocked));
+      setLatestRequest(res.data?.latest_change_request || null);
     } catch (e) {
       console.warn('Error checking biometric status:', e);
     } finally {
@@ -222,6 +234,30 @@ export const FaceEnrollmentScreen: React.FC = () => {
     ]);
   };
 
+  const handleRequestChange = async () => {
+    if (requestReason.trim().length < 5) {
+      Alert.alert('Reason Required', 'Please enter a brief reason (at least 5 characters) for changing your face photos.');
+      return;
+    }
+    setSubmittingRequest(true);
+    try {
+      const res = await mainApi.post('/biometrics/request-change', {
+        reason: requestReason.trim(),
+      });
+      setRequestModalVisible(false);
+      setRequestReason('');
+      Alert.alert(
+        'Request Sent',
+        res.data?.message || 'Your photo change request has been sent to your Hostel Warden and Admin.'
+      );
+      await checkEnrollmentStatus();
+    } catch (e: any) {
+      Alert.alert('Request Failed', e.response?.data?.detail || 'Could not submit photo change request.');
+    } finally {
+      setSubmittingRequest(false);
+    }
+  };
+
   const handleSubmitEnrollment = async () => {
     if (!consentGranted) {
       Alert.alert('Consent Required', 'Please grant biometric consent before enrolling.');
@@ -248,6 +284,8 @@ export const FaceEnrollmentScreen: React.FC = () => {
       });
 
       setEnrolled(true);
+      setFaceLocked(true);
+      setFaceChangeUnlocked(false);
       setCapturedAssets((prev) => {
         const next: Record<number, AssetState> = {};
         for (const k of Object.keys(prev)) {
@@ -344,7 +382,7 @@ export const FaceEnrollmentScreen: React.FC = () => {
                 <TouchableOpacity
                   style={styles.previewArea}
                   onPress={() => handleCaptureAngle(a.index, a.angle)}
-                  disabled={isUploading}
+                  disabled={isUploading || faceLocked}
                 >
                   {isUploading ? (
                     <View style={styles.loadingPlaceholder}>
@@ -407,7 +445,7 @@ export const FaceEnrollmentScreen: React.FC = () => {
                   </Text>
                 </TouchableOpacity>
 
-                {asset?.secure_url && !isUploading && (
+                {asset?.secure_url && !isUploading && !faceLocked && (
                   <View style={styles.cardActions}>
                     <TouchableOpacity
                       style={styles.actionChip}
@@ -436,15 +474,97 @@ export const FaceEnrollmentScreen: React.FC = () => {
               loading={loading}
               disabled={uploadedCount < 6}
             />
+          ) : faceChangeUnlocked ? (
+            <>
+              <View style={[styles.lockBanner, { backgroundColor: colors.successSoft, borderColor: colors.success }]}>
+                <Text style={[styles.lockBannerTitle, { color: colors.success }]}>
+                  Approval Granted — Unlocked for One-Time Update
+                </Text>
+                <Text style={[styles.lockBannerDesc, { color: colors.textSecondary }]}>
+                  You can now delete & capture new 6 photos. Once 6 new photos are saved, your profile will lock again.
+                </Text>
+              </View>
+              <Button
+                title="Delete All & Re-upload 6 Photos"
+                variant="danger"
+                onPress={handleDeleteData}
+              />
+            </>
           ) : (
-            <Button
-              title="Delete All Biometric Reference Assets"
-              variant="danger"
-              onPress={handleDeleteData}
-            />
+            <View style={[styles.lockBanner, { backgroundColor: colors.surfaceSubtle, borderColor: colors.border }]}>
+              <Text style={[styles.lockBannerTitle, { color: colors.textPrimary }]}>
+                Face Identity Locked
+              </Text>
+              <Text style={[styles.lockBannerDesc, { color: colors.textSecondary }]}>
+                First-time 6-photo upload is complete. To prevent proxy attendance, photos can only be changed after Hostel Warden or Admin approval.
+              </Text>
+
+              {latestRequest?.status === 'pending' ? (
+                <View style={[styles.pendingPill, { backgroundColor: colors.warningSoft }]}>
+                  <Text style={[styles.pendingPillText, { color: colors.warning }]}>
+                    Approval Pending (Request #{latestRequest.request_number || 1}) — "{latestRequest.reason}"
+                  </Text>
+                </View>
+              ) : (
+                <>
+                  {latestRequest?.status === 'rejected' ? (
+                    <Text style={[styles.rejectedNote, { color: colors.error }]}>
+                      Last request rejected{latestRequest.review_note ? `: ${latestRequest.review_note}` : '.'}
+                    </Text>
+                  ) : null}
+                  <Button
+                    title="Request Photo Change Approval"
+                    variant="outline"
+                    onPress={() => setRequestModalVisible(true)}
+                    style={{ marginTop: 10 }}
+                  />
+                </>
+              )}
+            </View>
           )}
         </View>
       </ScrollView>
+
+      <Modal visible={requestModalVisible} animationType="fade" transparent>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
+              Request Photo Change Approval
+            </Text>
+            <Text style={[styles.modalDesc, { color: colors.textSecondary }]}>
+              Your request will be sent to your Hostel Warden and Super Admin. Once approved, you can delete and re-upload your 6 photos.
+            </Text>
+            <TextInput
+              style={[
+                styles.reasonInput,
+                {
+                  color: colors.textPrimary,
+                  backgroundColor: colors.surfaceSubtle,
+                  borderColor: colors.border,
+                },
+              ]}
+              placeholder="Explain why you need to update your face photos..."
+              placeholderTextColor={colors.textMuted}
+              multiline
+              numberOfLines={3}
+              value={requestReason}
+              onChangeText={setRequestReason}
+            />
+            <Button
+              title="Send Request to Admin & Warden"
+              onPress={handleRequestChange}
+              loading={submittingRequest}
+              style={{ marginTop: 12 }}
+            />
+            <Button
+              title="Cancel"
+              variant="outline"
+              onPress={() => setRequestModalVisible(false)}
+              style={{ marginTop: 8 }}
+            />
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 };
@@ -638,5 +758,67 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   btnArea: {
     paddingHorizontal: 16,
     marginTop: 16,
+  },
+  lockBanner: {
+    padding: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+    marginBottom: 12,
+  },
+  lockBannerTitle: {
+    fontFamily: fontFamilies.bold,
+    fontSize: 14,
+    marginBottom: 4,
+  },
+  lockBannerDesc: {
+    fontFamily: fontFamilies.regular,
+    fontSize: 12,
+    lineHeight: 18,
+  },
+  pendingPill: {
+    marginTop: 10,
+    padding: 10,
+    borderRadius: 10,
+  },
+  pendingPillText: {
+    fontFamily: fontFamilies.semibold,
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  rejectedNote: {
+    fontFamily: fontFamilies.semibold,
+    fontSize: 12,
+    marginTop: 8,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  modalCard: {
+    borderRadius: 18,
+    padding: 18,
+    borderWidth: 1,
+  },
+  modalTitle: {
+    fontFamily: fontFamilies.bold,
+    fontSize: 17,
+    marginBottom: 6,
+  },
+  modalDesc: {
+    fontFamily: fontFamilies.regular,
+    fontSize: 12,
+    lineHeight: 18,
+    marginBottom: 12,
+  },
+  reasonInput: {
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    minHeight: 86,
+    textAlignVertical: 'top',
+    fontFamily: fontFamilies.regular,
+    fontSize: 13,
   },
 });

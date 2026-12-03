@@ -23,8 +23,13 @@ router.post('/login', authLimiter, authController.login);
 router.post('/refresh', authController.refreshToken);
 router.post('/logout', authController.logout);
 router.get('/me', requireAuth, authController.getMe);
+router.post('/set-password', requireAuth, authController.setPassword);
 
 // OAuth Endpoints
+router.get('/google/authorize', oauthController.authorizeGoogle);
+router.get('/google/callback', oauthController.handleGoogleCallback);
+router.get('/github/authorize', oauthController.authorizeGithub);
+router.get('/github/callback', oauthController.handleGithubCallback);
 router.post('/google', authLimiter, oauthController.handleGoogleAuth);
 router.post('/github', authLimiter, oauthController.handleGithubAuth);
 

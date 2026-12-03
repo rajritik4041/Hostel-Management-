@@ -50,7 +50,8 @@ const config = {
       isConfigured() {
         return Boolean(this.clientId && this.clientSecret);
       }
-    }
+    },
+    mobileRedirectUri: process.env.MOBILE_OAUTH_REDIRECT_URI || 'hostelos://oauth-callback'
   },
 
   // OTP constraints

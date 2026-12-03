@@ -1,12 +1,14 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Alert,
   StatusBar,
+  Linking,
+  ActivityIndicator,
+  Modal,
 } from 'react-native';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -15,6 +17,7 @@ import Svg, { Path } from 'react-native-svg';
 import { RootStackParamList } from '../types';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
+import { config } from '../config/constants';
 import { AppInput } from '../components/Input';
 import { AppButton } from '../components/Button';
 import { HostelOSLogo } from '../components/HostelOSLogo';
@@ -107,7 +110,7 @@ const GitHubGlyph: React.FC<{ size?: number; color: string }> = ({ size = 18, co
 export const LoginScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const route = useRoute<RouteProp<RootStackParamList, 'Login'>>();
-  const { login } = useAuth();
+  const { login, completeOAuthLogin, setPassword: saveAccountPassword } = useAuth();
   const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
 
@@ -115,7 +118,93 @@ export const LoginScreen: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [oauthLoading, setOauthLoading] = useState<'google' | 'github' | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
+  const [showSetPasswordModal, setShowSetPasswordModal] = useState(false);
+  const [newOAuthPassword, setNewOAuthPassword] = useState('');
+  const [confirmOAuthPassword, setConfirmOAuthPassword] = useState('');
+  const [setPasswordError, setSetPasswordError] = useState('');
+  const [savingPassword, setSavingPassword] = useState(false);
+
+  const handleOAuthUrl = useCallback(
+    async (url: string | null | undefined) => {
+      if (!url || !url.startsWith('hostelos://oauth-callback')) return;
+
+      const queryStart = url.indexOf('?');
+      const rawQuery = queryStart >= 0 ? url.slice(queryStart + 1) : '';
+      const params: Record<string, string> = {};
+      rawQuery.split('&').forEach((pair) => {
+        if (!pair) return;
+        const [k, ...rest] = pair.split('=');
+        params[decodeURIComponent(k)] = decodeURIComponent((rest.join('=') || '').replace(/\+/g, ' '));
+      });
+
+      if (params.error) {
+        setOauthLoading(null);
+        setErrorMsg(params.message || 'OAuth authentication failed.');
+        return;
+      }
+
+      if (params.access_token && params.refresh_token) {
+        setOauthLoading(null);
+        setLoading(true);
+        const res = await completeOAuthLogin(params.access_token, params.refresh_token);
+        setLoading(false);
+        if (res.success) {
+          if (res.hasPassword === false) {
+            setShowSetPasswordModal(true);
+          } else {
+            navigation.replace('Splash');
+          }
+        } else {
+          setErrorMsg(res.message || 'OAuth login verification failed.');
+        }
+      }
+    },
+    [completeOAuthLogin, navigation]
+  );
+
+  useEffect(() => {
+    Linking.getInitialURL().then(handleOAuthUrl).catch(() => {});
+    const sub = Linking.addEventListener('url', (event) => {
+      handleOAuthUrl(event.url);
+    });
+    const handleSaveOAuthPassword = async () => {
+    if (!newOAuthPassword || newOAuthPassword.length < 8) {
+      setSetPasswordError('Password must be at least 8 characters long.');
+      return;
+    }
+    if (newOAuthPassword !== confirmOAuthPassword) {
+      setSetPasswordError('Passwords do not match.');
+      return;
+    }
+    setSavingPassword(true);
+    setSetPasswordError('');
+    const res = await saveAccountPassword(newOAuthPassword);
+    setSavingPassword(false);
+    if (res.success) {
+      setShowSetPasswordModal(false);
+      navigation.replace('Splash');
+    } else {
+      setSetPasswordError(res.message || 'Could not save password.');
+    }
+  };
+
+  return () => sub.remove();
+  }, [handleOAuthUrl]);
+
+  const handleOAuthPress = async (provider: 'google' | 'github') => {
+    setErrorMsg('');
+    setOauthLoading(provider);
+    const redirectUri = encodeURIComponent('hostelos://oauth-callback');
+    const authUrl = `${config.authBaseUrl}/${provider}/authorize?portal=${portal}&redirect_uri=${redirectUri}`;
+    try {
+      await Linking.openURL(authUrl);
+    } catch {
+      setOauthLoading(null);
+      setErrorMsg(`Unable to open browser for ${provider === 'google' ? 'Google' : 'GitHub'} sign-in.`);
+    }
+  };
 
   const activePortal = PORTAL_CONFIG[portal];
 
@@ -133,13 +222,34 @@ export const LoginScreen: React.FC = () => {
     setLoading(true);
     setErrorMsg('');
 
-    const res = await login(email.trim(), password);
+    const res = await login(email.trim(), password, portal);
     setLoading(false);
 
     if (res.success) {
       navigation.replace('Splash');
     } else {
       setErrorMsg(res.message || 'Login failed.');
+    }
+  };
+
+  const handleSaveOAuthPassword = async () => {
+    if (!newOAuthPassword || newOAuthPassword.length < 8) {
+      setSetPasswordError('Password must be at least 8 characters long.');
+      return;
+    }
+    if (newOAuthPassword !== confirmOAuthPassword) {
+      setSetPasswordError('Passwords do not match.');
+      return;
+    }
+    setSavingPassword(true);
+    setSetPasswordError('');
+    const res = await saveAccountPassword(newOAuthPassword);
+    setSavingPassword(false);
+    if (res.success) {
+      setShowSetPasswordModal(false);
+      navigation.replace('Splash');
+    } else {
+      setSetPasswordError(res.message || 'Could not save password.');
     }
   };
 
@@ -182,7 +292,28 @@ export const LoginScreen: React.FC = () => {
         {(Object.keys(PORTAL_CONFIG) as LoginPortal[]).map((key) => {
           const item = PORTAL_CONFIG[key];
           const isSelected = portal === key;
-          return (
+          const handleSaveOAuthPassword = async () => {
+    if (!newOAuthPassword || newOAuthPassword.length < 8) {
+      setSetPasswordError('Password must be at least 8 characters long.');
+      return;
+    }
+    if (newOAuthPassword !== confirmOAuthPassword) {
+      setSetPasswordError('Passwords do not match.');
+      return;
+    }
+    setSavingPassword(true);
+    setSetPasswordError('');
+    const res = await saveAccountPassword(newOAuthPassword);
+    setSavingPassword(false);
+    if (res.success) {
+      setShowSetPasswordModal(false);
+      navigation.replace('Splash');
+    } else {
+      setSetPasswordError(res.message || 'Could not save password.');
+    }
+  };
+
+  return (
             <TouchableOpacity
               key={key}
               activeOpacity={0.8}
@@ -303,21 +434,22 @@ export const LoginScreen: React.FC = () => {
         <View style={styles.oauthColumn}>
           <TouchableOpacity
             activeOpacity={0.8}
-            onPress={() =>
-              Alert.alert(
-                'Google OAuth',
-                'Google Sign-In is configured on the backend. When run on Android with client ID, Google SDK tokens are validated automatically.'
-              )
-            }
+            disabled={loading || oauthLoading !== null}
+            onPress={() => handleOAuthPress('google')}
             style={[
               styles.ssoBtn,
               {
                 backgroundColor: colors.surface,
                 borderColor: colors.borderDark,
+                opacity: loading || oauthLoading !== null ? 0.7 : 1,
               },
             ]}
           >
-            <GoogleGlyph size={19} />
+            {oauthLoading === 'google' ? (
+              <ActivityIndicator size="small" color={colors.textPrimary} />
+            ) : (
+              <GoogleGlyph size={19} />
+            )}
             <Text style={[styles.ssoBtnText, { color: colors.textPrimary }]}>
               Continue with Google
             </Text>
@@ -325,21 +457,22 @@ export const LoginScreen: React.FC = () => {
 
           <TouchableOpacity
             activeOpacity={0.8}
-            onPress={() =>
-              Alert.alert(
-                'GitHub OAuth',
-                'GitHub Sign-In is configured on the backend. Validated via verified college email.'
-              )
-            }
+            disabled={loading || oauthLoading !== null}
+            onPress={() => handleOAuthPress('github')}
             style={[
               styles.ssoBtn,
               {
                 backgroundColor: isDark ? '#1E293B' : '#0F172A',
                 borderColor: isDark ? colors.borderDark : '#0F172A',
+                opacity: loading || oauthLoading !== null ? 0.7 : 1,
               },
             ]}
           >
-            <GitHubGlyph size={19} color="#FFFFFF" />
+            {oauthLoading === 'github' ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <GitHubGlyph size={19} color="#FFFFFF" />
+            )}
             <Text style={[styles.ssoBtnText, { color: '#FFFFFF' }]}>
               Continue with GitHub
             </Text>
@@ -369,6 +502,68 @@ export const LoginScreen: React.FC = () => {
           </Text>
         )}
       </View>
+
+      <Modal visible={showSetPasswordModal} animationType="fade" transparent>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
+              Create Login Password
+            </Text>
+            <Text style={[styles.modalDesc, { color: colors.textSecondary }]}>
+              Set a password so you can also sign in with your email and password anytime.
+            </Text>
+
+            {setPasswordError ? (
+              <View style={[styles.errorBanner, { backgroundColor: colors.errorSoft, borderColor: colors.error }]}>
+                <Text style={[styles.errorText, { color: colors.error }]}>{setPasswordError}</Text>
+              </View>
+            ) : null}
+
+            <AppInput
+              label="New Password (min 8 chars)"
+              placeholder="Create a strong password"
+              secureTextEntry
+              showPasswordToggle
+              value={newOAuthPassword}
+              onChangeText={(txt) => {
+                setNewOAuthPassword(txt);
+                setSetPasswordError('');
+              }}
+            />
+
+            <AppInput
+              label="Confirm Password"
+              placeholder="Re-enter password"
+              secureTextEntry
+              showPasswordToggle
+              value={confirmOAuthPassword}
+              onChangeText={(txt) => {
+                setConfirmOAuthPassword(txt);
+                setSetPasswordError('');
+              }}
+            />
+
+            <AppButton
+              title="Save Password & Continue"
+              onPress={handleSaveOAuthPassword}
+              loading={savingPassword}
+              style={{ marginTop: 8 }}
+            />
+
+            <TouchableOpacity
+              onPress={() => {
+                setShowSetPasswordModal(false);
+                navigation.replace('Splash');
+              }}
+              style={styles.skipBtn}
+            >
+              <Text style={[styles.skipBtnText, { color: colors.textSecondary }]}>
+                Skip for now
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 };
@@ -524,6 +719,37 @@ const styles = StyleSheet.create({
   },
   registerLink: {
     fontFamily: fontFamilies.bold,
+    fontSize: 13,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  modalCard: {
+    borderRadius: 20,
+    padding: 20,
+    borderWidth: 1,
+  },
+  modalTitle: {
+    fontFamily: fontFamilies.bold,
+    fontSize: 18,
+    marginBottom: 6,
+  },
+  modalDesc: {
+    fontFamily: fontFamilies.regular,
+    fontSize: 13,
+    lineHeight: 19,
+    marginBottom: 14,
+  },
+  skipBtn: {
+    marginTop: 12,
+    alignItems: 'center',
+    paddingVertical: 8,
+  },
+  skipBtnText: {
+    fontFamily: fontFamilies.semibold,
     fontSize: 13,
   },
 });

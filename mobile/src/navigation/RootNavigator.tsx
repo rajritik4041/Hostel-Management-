@@ -39,6 +39,7 @@ import { ProfileScreen } from '../screens/ProfileScreen';
 import { SettingsScreen } from '../screens/SettingsScreen';
 import { StaffManagementScreen } from '../screens/StaffManagementScreen';
 import { StudentManagementScreen } from '../screens/StudentManagementScreen';
+import { FaceChangeApprovalsScreen } from '../screens/FaceChangeApprovalsScreen';
 import { AttendanceScheduleScreen } from '../screens/AttendanceScheduleScreen';
 import { PaymentDashboardScreen } from '../screens/PaymentDashboardScreen';
 
@@ -98,6 +99,7 @@ export const RootNavigator: React.FC = () => {
         <Stack.Screen name="StudentManagement" component={StudentManagementScreen} />
         <Stack.Screen name="AttendanceSchedule" component={AttendanceScheduleScreen} />
         <Stack.Screen name="PaymentDashboard" component={PaymentDashboardScreen} />
+        <Stack.Screen name="FaceChangeApprovals" component={FaceChangeApprovalsScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );

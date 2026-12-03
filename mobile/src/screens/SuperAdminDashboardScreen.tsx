@@ -84,6 +84,13 @@ export const SuperAdminDashboardScreen: React.FC = () => {
       onPress: () => navigation.navigate('StudentManagement', {}),
     },
     {
+      title: 'Face Photo Change Approvals',
+      desc: 'Verify 6 live photos, view request history by hostel & year',
+      icon: 'camera',
+      tint: colors.warning,
+      onPress: () => navigation.navigate('FaceChangeApprovals'),
+    },
+    {
       title: 'Attendance Schedules & Reports',
       desc: 'Flexible hostel timings, overrides, daily/weekly/monthly reports',
       icon: 'calendar',

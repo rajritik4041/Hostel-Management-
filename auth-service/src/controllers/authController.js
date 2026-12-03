@@ -12,6 +12,22 @@ const {
 const { sendWelcomeEmail } = require('../services/emailService');
 const RefreshSession = require('../models/RefreshSession');
 
+const PORTAL_ALLOWED_ROLES = {
+  student: ['student'],
+  warden: ['warden', 'assistant_warden', 'mess_inspector', 'professor'],
+  admin: ['super_admin']
+};
+
+function hasUsablePassword(user) {
+  return Boolean(user && user.password_hash && !String(user.password_hash).startsWith('OAUTH_USER_'));
+}
+
+function getRolePortalHint(role) {
+  if (role === 'student') return 'Student Portal';
+  if (role === 'super_admin') return 'Admin Portal';
+  return 'Warden / Staff Portal';
+}
+
 /**
  * Register approved user
  */
@@ -62,13 +78,26 @@ exports.register = async (req, res) => {
       });
     }
 
-    // 3. Ensure no existing user record in users
-    const existingUser = await User.findOne({ email: cleanEmail });
+    // 3. Ensure no existing user record in users (by email or registration/employee ID)
+    const existingUser = await User.findOne({ email: cleanEmail, is_deleted: { $ne: true } });
     if (existingUser) {
       return res.status(409).json({
         success: false,
-        message: 'User account already exists.'
+        message: 'User account already exists with this email.'
       });
+    }
+
+    if (approved.registration_number) {
+      const dupReg = await User.findOne({
+        registration_number: { $regex: new RegExp(`^${approved.registration_number.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
+        is_deleted: { $ne: true }
+      });
+      if (dupReg) {
+        return res.status(409).json({
+          success: false,
+          message: 'A student account with this registration number already exists.'
+        });
+      }
     }
 
     // 4. Hash password
@@ -167,7 +196,7 @@ exports.register = async (req, res) => {
  */
 exports.login = async (req, res) => {
   try {
-    const { email, identifier, password } = req.body;
+    const { email, identifier, password, portal } = req.body;
     const rawId = (identifier || email || '').trim();
     if (!rawId || !password) {
       return res.status(400).json({ success: false, message: 'Email/Registration Number and password are required' });
@@ -208,6 +237,22 @@ exports.login = async (req, res) => {
         success: false,
         code: 'ACCOUNT_INACTIVE',
         message: 'Account has been deactivated or suspended. Please contact hostel administration.'
+      });
+    }
+
+    if (portal && PORTAL_ALLOWED_ROLES[portal] && !PORTAL_ALLOWED_ROLES[portal].includes(user.role)) {
+      return res.status(403).json({
+        success: false,
+        code: 'ROLE_MISMATCH',
+        message: `This account is registered under ${getRolePortalHint(user.role)}. Please switch to the ${getRolePortalHint(user.role)} to sign in.`
+      });
+    }
+
+    if (!hasUsablePassword(user)) {
+      return res.status(401).json({
+        success: false,
+        code: 'OAUTH_NO_PASSWORD',
+        message: 'This account was created via Google/GitHub and has no password yet. Please sign in with Google/GitHub to set a password, or use Forgot Password.'
       });
     }
 
@@ -252,7 +297,8 @@ exports.login = async (req, res) => {
         face_reference_photos: user.face_reference_photos || [],
         biometric_consent: user.biometric_consent,
         permissions: user.permissions,
-        approval_status: user.approval_status
+        approval_status: user.approval_status,
+        has_password: hasUsablePassword(user)
       }
     });
   } catch (error) {
@@ -339,11 +385,58 @@ exports.getMe = async (req, res) => {
         face_reference_photos: user.face_reference_photos || [],
         biometric_consent: user.biometric_consent,
         permissions: user.permissions,
+        has_password: hasUsablePassword(user),
         created_at: user.created_at
       }
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Server error retrieving profile' });
+  }
+};
+
+/**
+ * Set or update password for authenticated user (especially OAuth users)
+ */
+exports.setPassword = async (req, res) => {
+  try {
+    const { new_password, current_password } = req.body;
+    if (!new_password || String(new_password).length < 8) {
+      return res.status(400).json({
+        success: false,
+        message: 'New password must be at least 8 characters long'
+      });
+    }
+
+    const user = await User.findById(req.user._id);
+    if (!user || user.is_deleted) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    if (hasUsablePassword(user)) {
+      if (!current_password) {
+        return res.status(400).json({
+          success: false,
+          message: 'Current password is required to change your existing password'
+        });
+      }
+      const isMatch = await bcrypt.compare(current_password, user.password_hash);
+      if (!isMatch) {
+        return res.status(401).json({ success: false, message: 'Current password is incorrect' });
+      }
+    }
+
+    const salt = await bcrypt.genSalt(12);
+    user.password_hash = await bcrypt.hash(String(new_password), salt);
+    await user.save();
+
+    return res.status(200).json({
+      success: true,
+      message: 'Password saved successfully. You can now log in with email and password.',
+      has_password: true
+    });
+  } catch (error) {
+    console.error('[setPassword] Error:', error);
+    return res.status(500).json({ success: false, message: 'Server error while setting password' });
   }
 };
 

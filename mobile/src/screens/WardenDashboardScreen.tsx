@@ -117,6 +117,13 @@ export const WardenDashboardScreen: React.FC = () => {
       onPress: () => navigation.navigate('LeaveList'),
     },
     {
+      title: 'Face Photo Change Approvals',
+      desc: 'Verify 6 live photos for your hostel students',
+      icon: 'camera',
+      tint: colors.accent,
+      onPress: () => navigation.navigate('FaceChangeApprovals'),
+    },
+    {
       title: 'Attendance Reports & Audit',
       desc: 'Audit roll calls, review flags, export attendance logs',
       icon: 'activity',

@@ -7,7 +7,9 @@ interface AuthContextType {
   user: User | null;
   isLoading: boolean;
   isAuthenticated: boolean;
-  login: (email: string, password: string) => Promise<{ success: boolean; message?: string }>;
+  login: (email: string, password: string, portal?: 'student' | 'warden' | 'admin') => Promise<{ success: boolean; message?: string }>;
+  completeOAuthLogin: (accessToken: string, refreshToken: string) => Promise<{ success: boolean; hasPassword?: boolean; message?: string }>;
+  setPassword: (newPassword: string, currentPassword?: string) => Promise<{ success: boolean; message?: string }>;
   register: (data: { email: string; password: string; phone_number?: string; biometric_consent?: boolean; photos?: string[] }) => Promise<{ success: boolean; message?: string }>;
   sendOtp: (email: string, purpose?: string) => Promise<{ success: boolean; message: string; expiry_seconds?: number }>;
   verifyOtp: (email: string, otp: string) => Promise<{ success: boolean; message: string }>;
@@ -39,9 +41,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const login = async (email: string, password: string) => {
+  const login = async (email: string, password: string, portal?: 'student' | 'warden' | 'admin') => {
     try {
-      const res = await authApi.post('/login', { email, password });
+      const res = await authApi.post('/login', { email, password, portal });
       const { access_token, refresh_token, user: userData } = res.data;
 
       await authStorage.setTokens(access_token, refresh_token);
@@ -53,6 +55,43 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         || (typeof error.response?.data?.detail === 'string' ? error.response.data.detail : '');
       const message = serverMessage
         || (error.message ? `Network/Server Error: ${error.message}` : 'Login failed. Please verify credentials.');
+      return { success: false, message };
+    }
+  };
+
+  const completeOAuthLogin = async (accessToken: string, refreshToken: string) => {
+    try {
+      await authStorage.setTokens(accessToken, refreshToken);
+      const res = await authApi.get('/me');
+      const userData = res.data?.user;
+      if (!userData) {
+        await authStorage.clear();
+        return { success: false, message: 'Failed to load student profile after OAuth login.' };
+      }
+      await authStorage.setUserData(userData);
+      setUser(userData);
+      return { success: true, hasPassword: userData.has_password !== false };
+    } catch (error: any) {
+      await authStorage.clear();
+      const message = error.response?.data?.message || 'OAuth login verification failed.';
+      return { success: false, message };
+    }
+  };
+
+  const setPassword = async (newPassword: string, currentPassword?: string) => {
+    try {
+      const res = await authApi.post('/set-password', {
+        new_password: newPassword,
+        ...(currentPassword ? { current_password: currentPassword } : {}),
+      });
+      if (user) {
+        const updatedUser = { ...user, has_password: true };
+        setUser(updatedUser);
+        await authStorage.setUserData(updatedUser);
+      }
+      return { success: true, message: res.data?.message || 'Password saved successfully.' };
+    } catch (error: any) {
+      const message = error.response?.data?.message || 'Failed to save password.';
       return { success: false, message };
     }
   };
@@ -130,6 +169,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isLoading,
         isAuthenticated: Boolean(user),
         login,
+        completeOAuthLogin,
+        setPassword,
         register,
         sendOtp,
         verifyOtp,

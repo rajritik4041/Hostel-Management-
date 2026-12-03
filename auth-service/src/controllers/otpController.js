@@ -28,8 +28,16 @@ exports.sendEmailOtp = async (req, res) => {
 
     const cleanEmail = email.toLowerCase().trim();
 
-    // If registration purpose, verify against approved_users
+    // If registration purpose, verify against approved_users and ensure no active user exists
     if (purpose === 'registration') {
+      const existingUser = await User.findOne({ email: cleanEmail, is_deleted: { $ne: true } });
+      if (existingUser) {
+        return res.status(409).json({
+          success: false,
+          code: 'ALREADY_REGISTERED',
+          message: 'An account is already registered with this email. Please log in.'
+        });
+      }
       const approved = await ApprovedUser.findOne({ official_email: cleanEmail });
       if (!approved) {
         return res.status(403).json({
@@ -50,6 +58,15 @@ exports.sendEmailOtp = async (req, res) => {
           success: false,
           code: 'ACCESS_REVOKED',
           message: 'Access has been revoked by administration.'
+        });
+      }
+    } else if (purpose === 'student_creation') {
+      const existingUser = await User.findOne({ email: cleanEmail, is_deleted: { $ne: true } });
+      if (existingUser) {
+        return res.status(409).json({
+          success: false,
+          code: 'ALREADY_EXISTS',
+          message: `An account with this email already exists (${existingUser.role}).`
         });
       }
     } else if (purpose === 'password_reset' || purpose === 'login_otp') {
@@ -113,7 +130,11 @@ exports.sendEmailOtp = async (req, res) => {
       expires_at: expiresAt
     });
 
-    const purposeText = purpose === 'password_reset' ? 'Password Reset' : 'Account Verification';
+    const purposeText = purpose === 'password_reset'
+      ? 'Password Reset'
+      : purpose === 'student_creation'
+        ? 'Student Email Verification'
+        : 'Account Verification';
     let emailResult;
     try {
       emailResult = await sendOtpEmail(cleanEmail, rawOtp, purposeText);

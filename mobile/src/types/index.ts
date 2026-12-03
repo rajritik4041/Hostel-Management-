@@ -18,6 +18,7 @@ export interface User {
   face_reference_photos?: string[];
   biometric_consent?: boolean;
   approval_status?: 'pending_approval' | 'approved' | 'rejected';
+  has_password?: boolean;
   permissions?: string[];
 }
 
@@ -232,6 +233,7 @@ export type RootStackParamList = {
   StaffManagement: undefined;
   StudentManagement: { hostelId?: string };
   PaymentDashboard: { hostelId?: string };
+  FaceChangeApprovals: undefined;
   
   // Student Services
   FinesList: undefined;

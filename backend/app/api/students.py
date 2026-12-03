@@ -1,4 +1,5 @@
 import random
+import re
 from typing import List, Optional
 from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, status, Query
@@ -124,7 +125,21 @@ async def create_student(
     clean_email = payload.email.lower().strip()
     existing = await db.users.find_one({"email": clean_email, "is_deleted": {"$ne": True}})
     if existing:
-        raise HTTPException(status_code=409, detail="A student with this email already exists.")
+        raise HTTPException(
+            status_code=409,
+            detail=f"An account with this email already exists ({existing.get('role', 'user')})."
+        )
+
+    clean_reg = payload.registration_number.strip()
+    existing_reg = await db.users.find_one({
+        "registration_number": {"$regex": f"^{re.escape(clean_reg)}$", "$options": "i"},
+        "is_deleted": {"$ne": True}
+    })
+    if existing_reg:
+        raise HTTPException(
+            status_code=409,
+            detail="A student with this registration number already exists."
+        )
 
     if payload.face_references and not payload.face_reference_photos:
         photos_list = [r.secureUrl for r in payload.face_references]
@@ -171,6 +186,12 @@ async def create_student(
     photos = photos_list
     profile_photo = photos[0] if photos else None
 
+    verified_otp = None
+    if hasattr(db, "otp_verifications"):
+        verified_otp = await db.otp_verifications.find_one(
+            {"identifier": clean_email, "type": "email", "is_verified": True}
+        )
+
     student_doc = {
         "email": clean_email,
         "password_hash": get_password_hash(payload.password),
@@ -197,7 +218,7 @@ async def create_student(
         "approval_status": "approved",
         "is_active": True,
         "is_deleted": False,
-        "is_email_verified": True,
+        "is_email_verified": bool(verified_otp),
         "permissions": [],
         "created_at": datetime.utcnow(),
         "updated_at": datetime.utcnow()
@@ -206,6 +227,9 @@ async def create_student(
     res = await db.users.insert_one(student_doc)
     new_uid = str(res.inserted_id)
     student_doc["_id"] = res.inserted_id
+
+    if verified_otp and hasattr(db, "otp_verifications"):
+        await db.otp_verifications.delete_many({"identifier": clean_email, "type": "email"})
 
     # Upsert approved_users for consistency
     await db.approved_users.update_one(
